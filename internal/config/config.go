@@ -49,6 +49,7 @@ type DB struct {
 	EnvFile         []string           `toml:"env_file"`
 	Notes           string             `toml:"notes"`
 	Migrations      string             `toml:"migrations"`
+	Queries         string             `toml:"queries"` // a folder of saved queries: dbmap NAME k=v
 	MigrationsTable string             `toml:"migrations_table"`
 	MigrationsCol   string             `toml:"migrations_column"`
 	NoDDL           bool               `toml:"no_ddl"`

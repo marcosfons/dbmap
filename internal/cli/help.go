@@ -18,6 +18,7 @@ Run from any folder: the project is found from where you are (dbmap where shows 
   dbmap wait "SELECT ..." --until ">= 10" --every 5s --timeout 90s     no sleep loops
   dbmap delta "SELECT ..." --after 30s   how the numbers moved
   dbmap try file.sql | dbmap try "UPDATE ..."   runs in a transaction that always rolls back
+  dbmap NAME k=v                  a saved query (queries/NAME.sql); dbmap queries [WORD] lists them
   dbmap mig | where | ping | notes [db] | h [failed|slow]
   dbmap mean sales.invoice.status "1 open, 2 paid, 9 void"   record a meaning real rows confirmed
 
@@ -35,6 +36,7 @@ Flags: -x expanded  -j JSON  -c CSV  -t TSV (machine formats: all rows, notes on
   --set app.tenant=ID (session setting, for RLS)  --as NAME[=V,...] a preset: login, role, settings
   --comments whole comments  --offline cache only
   --write commit a write (env with access = write, never prod)  --ddl  --all-rows  -P project
+  -o FILE every row to the file (.csv .json .tsv or a table), one line on the screen
 
 A wrong name is fixed when only one fix exists: the query reruns and says "-- ran with a → b".
 Otherwise the error lists the real names, the columns of every table it names and the joins.
@@ -133,5 +135,7 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
   query against real rows confirms what a column means, record it: ` + "`dbmap mean t.col \"...\"`" + `.
 - Exit 3 "CANNOT REACH": the VPN/route is down. Stop and ask the user to fix it; do not retry.
   A "person:" line means they already answered an on-screen alert: follow what it says.
+- Saved queries: ` + "`dbmap queries [WORD]`" + ` lists them; ` + "`dbmap NAME k=v`" + ` runs one. ` + "`-o FILE`" + ` puts every
+  row in a file and one line on the screen.
 - ` + "`dbmap help TOPIC`" + ` (query, wait, write, config, errors) is one short screen.
 `

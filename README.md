@@ -146,6 +146,8 @@ is found from parent and cousin folders: [docs/config.md](docs/config.md).
 | `dbmap wait "SELECT status ..." --until "= done"` | until a value, `--change` or `--stable 3` |
 | `dbmap delta "SELECT ..." --after 30s` | how each row's numbers moved |
 | `dbmap try migration.sql` | run it in a transaction that always rolls back |
+| `dbmap sizes/table table=sales.invoice` / `dbmap queries` | a saved query with its parameters / the list |
+| `dbmap "SELECT ..." -o out.csv` | every row to the file, one line on the screen |
 | `dbmap mig` | migrations applied on the env vs the files here |
 | `dbmap ping` | every env's route and login, in parallel |
 | `dbmap notes app` / `dbmap mean t.col "..."` | the database's notes / record a confirmed meaning |
@@ -186,7 +188,7 @@ while the others wait for it. The reasons behind these choices: [docs/background
 
 ## Not yet
 
-The TOTVS Protheus dictionary, health checks (`health`, `stats`, `bench`), saved queries,
+The TOTVS Protheus dictionary, health checks (`health`, `stats`, `bench`),
 a knowledge store for what agents learn about a database, and schema snapshots as a second
 source. [REQUIREMENTS.md](REQUIREMENTS.md) tracks every requirement as done, partial, to
 improve or missing; [docs/health.md](docs/health.md) lists the planned checks.

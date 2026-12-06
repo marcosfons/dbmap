@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -24,7 +25,31 @@ import (
 	"github.com/marcosfons/dbmap/internal/engine"
 )
 
-func init() { engine.Register("sqlserver", engine.Driver{Open: open}) }
+func init() { engine.Register("sqlserver", engine.Driver{Open: open, Parse: parse}) }
+
+// localWrite is a statement that changes only the batch's own table variables or temp tables.
+var localWrite = regexp.MustCompile(`(?is)^\s*(insert\s+(into\s+)?|update\s+|delete\s+(from\s+)?)[@#]`)
+
+// parse keeps a batch whole: SQL Server runs it as one, and its variables and temp tables live
+// for the batch. The kind only routes the call (a read runs rolled back, and the login is the
+// guard): SET, DECLARE, EXEC and changes to the batch's own table variables or temp tables do
+// not make a batch a write.
+func parse(text string) ([]engine.Statement, error) {
+	parts, _ := engine.Parse("", text) // the fallback split: words only, never safety
+	st := engine.Statement{SQL: strings.TrimSpace(text), Kind: engine.Read}
+	for _, p := range parts {
+		switch w := engine.FirstWord(p.SQL); {
+		case w == "set" || w == "declare" || w == "use" || w == "exec" || w == "execute":
+			continue
+		case p.Kind == engine.Write && localWrite.MatchString(engine.StripComments(p.SQL)):
+			continue
+		case p.Kind > st.Kind:
+			st.Kind = p.Kind
+		}
+		st.NoWhere = st.NoWhere || p.NoWhere
+	}
+	return []engine.Statement{st}, nil
+}
 
 type conn struct {
 	t  *config.Target
@@ -114,9 +139,24 @@ func (c *conn) Read(ctx context.Context, q engine.Query) (*engine.Result, error)
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	res, err := collect(rows, q.Limit, q.CellCap)
-	if err != nil {
-		return nil, err
+	defer rows.Close()
+	var res *engine.Result
+	for {
+		set, err := collectSet(rows, q.Limit, q.CellCap)
+		if err != nil {
+			return nil, err
+		}
+		if res == nil {
+			res = set
+		} else if len(set.Columns) > 0 {
+			res.Sets = append(res.Sets, set)
+		}
+		if !rows.NextResultSet() {
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapErr(err)
 	}
 	res.Took = time.Since(start)
 	return res, nil
@@ -162,9 +202,19 @@ func (c *conn) Write(ctx context.Context, q engine.Query, rollback bool) ([]*eng
 	return out, mapErr(tx.Commit())
 }
 
-// collect reads the first result set. Values are cut after reading: SQL Server sends them whole.
+// collect reads the first result set of a write's statement.
 func collect(rows *sql.Rows, limit, cellCap int) (*engine.Result, error) {
 	defer rows.Close()
+	res, err := collectSet(rows, limit, cellCap)
+	if err != nil {
+		return nil, err
+	}
+	return res, mapErr(rows.Err())
+}
+
+// collectSet reads the current result set. Values are cut after reading: SQL Server sends
+// them whole.
+func collectSet(rows *sql.Rows, limit, cellCap int) (*engine.Result, error) {
 	cols, err := rows.Columns()
 	if err != nil {
 		return nil, mapErr(err)
@@ -193,7 +243,7 @@ func collect(rows *sql.Rows, limit, cellCap int) (*engine.Result, error) {
 		}
 		res.Rows = append(res.Rows, vals)
 	}
-	return res, mapErr(rows.Err())
+	return res, nil
 }
 
 // display turns a driver value into what the renderer prints: numbers as json.Number,

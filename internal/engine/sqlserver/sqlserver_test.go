@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/marcosfons/dbmap/internal/engine"
 )
 
 func TestTypeText(t *testing.T) {
@@ -91,5 +93,20 @@ func TestReadPlan(t *testing.T) {
 	sum, _ := readPlan(samplePlan, true, true)
 	if s := strings.Join(sum, "\n"); !strings.Contains(s, "hot: Clustered Index Scan") || !strings.Contains(s, "misestimate: Hash Match") {
 		t.Errorf("summary:\n%s", s)
+	}
+}
+
+func TestBatchStaysWhole(t *testing.T) {
+	for text, want := range map[string]engine.StmtKind{
+		"SET NOCOUNT ON; DECLARE @t TABLE (id int); INSERT INTO @t VALUES (1); SELECT * FROM @t": engine.Read,
+		"SELECT 1; SELECT 2": engine.Read,
+		"SELECT * INTO #x FROM sales.invoice; DELETE FROM #x; SELECT * FROM #x": engine.Read,
+		"UPDATE sales.invoice SET status = 'void' WHERE id = 1":                 engine.Write,
+		"DECLARE @n int = 1; DROP TABLE sales.note":                             engine.DDL,
+	} {
+		sts, _ := parse(text)
+		if len(sts) != 1 || sts[0].Kind != want || sts[0].SQL != text {
+			t.Errorf("%q: %+v", text, sts)
+		}
 	}
 }

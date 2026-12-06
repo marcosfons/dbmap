@@ -41,7 +41,7 @@ func (s *session) query(it item, t *config.Target, sql string) engine.Query {
 			q.Settings[k] = v
 		}
 	}
-	machine := renderOpts(it.o).Machine()
+	machine := renderOpts(it.o).Machine() || it.o.out != ""
 	switch {
 	case machine && !it.o.rowsSet:
 		q.Limit = 1000
@@ -49,6 +49,8 @@ func (s *session) query(it item, t *config.Target, sql string) engine.Query {
 		q.Limit = 100000
 	}
 	switch {
+	case it.o.out != "" && !it.o.rowsSet:
+		q.Limit, q.CellCap = 100000, 20000 // a file takes what a screen cannot
 	case machine || it.o.width == 0:
 		q.CellCap = 20000
 	case it.o.format == render.Expanded:
@@ -86,8 +88,16 @@ func (s *session) sql(ctx context.Context, it item, r *result) error {
 			fmt.Fprintln(&r.out, "-- ran with "+n)
 		}
 	}
+	if it.o.out != "" {
+		return s.toFile(it, res, r)
+	}
 	render.Result(&r.out, res, renderOpts(it.o))
 	r.meta.rows = len(res.Rows)
+	for _, set := range res.Sets { // a batch's further result sets, in order
+		r.out.WriteByte('\n')
+		render.Result(&r.out, set, renderOpts(it.o))
+		r.meta.rows += len(set.Rows)
+	}
 	if res.Took >= time.Second {
 		note := fmt.Sprintf("-- %.1f s on %s; dbmap plan -a -s \"<it>\" shows where the time goes", res.Took.Seconds(), t.ID())
 		if renderOpts(it.o).Machine() {

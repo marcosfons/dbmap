@@ -27,6 +27,7 @@ type session struct {
 	conns    map[string]*lazyConn
 	catalogs map[string]*catalog.Catalog
 	touched  map[string]bool // databases this call used, for their notes
+	outs     map[string]int  // -o files written in this call, so each item gets its own
 }
 
 type lazyConn struct {

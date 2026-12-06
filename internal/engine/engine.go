@@ -22,6 +22,7 @@ type Result struct {
 	More    bool    // rows exist past the limit
 	Tag     string  // command tag of a write ("UPDATE 3")
 	Took    time.Duration
+	Sets    []*Result // further result sets of a batch (SQL Server runs a batch whole)
 }
 
 // Query says how to run a statement.

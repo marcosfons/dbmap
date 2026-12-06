@@ -54,6 +54,7 @@ type opts struct {
 	project, user       string
 	database            string // -d: another database on the same server
 	as                  string // --as NAME[=V,...]: a preset of login, role and settings
+	out                 string // -o FILE: every row to the file, a summary on the screen
 }
 
 func defaults() opts {
@@ -167,6 +168,8 @@ func flag(o *opts, args []string, i int) (int, error) {
 		return str(&o.database)
 	case "--as":
 		return str(&o.as)
+	case "-o":
+		return str(&o.out)
 	case "--set":
 		v, err := val()
 		if err != nil {
@@ -415,6 +418,9 @@ func (s *session) alone(it item) bool {
 // label is the "== ..." header of an item in a call with several.
 func (s *session) label(it item) string {
 	what := it.cmd + " " + strings.Join(it.args, " ")
+	if it.cmd == "saved" {
+		what = strings.Join(it.args, " ")
+	}
 	if it.cmd == "sql" {
 		what = it.args[0]
 	}
@@ -465,7 +471,7 @@ func kindName(k engine.Kind) string {
 }
 
 // dbCommands reach a database; the others answer from the project and cache.
-var dbCommands = map[string]bool{"sql": true, "t": true, "c": true, "find": true, "fn": true, "plan": true, "try": true,
+var dbCommands = map[string]bool{"sql": true, "saved": true, "t": true, "c": true, "find": true, "fn": true, "plan": true, "try": true,
 	"wait": true, "delta": true, "mig": true, "ping": true, "refresh": true}
 
 func (s *session) dispatch(ctx context.Context, it item, r *result) error {
@@ -501,6 +507,10 @@ func (s *session) dispatch(ctx context.Context, it item, r *result) error {
 		return s.refresh(ctx, it, w)
 	case "h":
 		return s.history(it, w)
+	case "saved":
+		return s.saved(ctx, it, r)
+	case "queries":
+		return s.queries(it, w)
 	}
 	return usagef("unknown command %s", it.cmd)
 }

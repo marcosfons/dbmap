@@ -11,7 +11,7 @@ import (
 // Commands and how they take their words.
 var (
 	commands = map[string]bool{"t": true, "c": true, "find": true, "fn": true, "plan": true, "wait": true, "delta": true,
-		"try": true, "mig": true, "where": true, "ping": true, "notes": true, "mean": true, "refresh": true, "h": true}
+		"try": true, "mig": true, "where": true, "ping": true, "notes": true, "mean": true, "refresh": true, "h": true, "queries": true}
 	noArgs  = map[string]bool{"mig": true, "where": true, "ping": true, "refresh": true}
 	takeSQL = map[string]bool{"plan": true, "wait": true, "delta": true}
 	perArg  = map[string]bool{"t": true, "find": true, "fn": true}
@@ -45,6 +45,9 @@ func (s *session) itemsFromWords(words []string, o opts, db, env, user string) (
 	start := func(cmd string) { cur = &item{cmd: cmd, o: o, db: at.db, env: at.env, user: at.user} }
 	for _, w := range words {
 		switch {
+		case cur != nil && cur.cmd == "saved" && paramWord.MatchString(w):
+			cur.args = append(cur.args, w) // before SQL: "table=x" starts like TABLE x
+			continue
 		case cur != nil && cur.cmd == "try":
 			cur.args = append(cur.args, w)
 			continue
@@ -77,15 +80,23 @@ func (s *session) itemsFromWords(words []string, o opts, db, env, user string) (
 			}
 			continue
 		}
+		if cur != nil && cur.cmd == "saved" {
+			flush()
+		}
 		if cur != nil {
 			cur.args = append(cur.args, w)
+			continue
+		}
+		if s.savedPath(at.db, w) != "" {
+			start("saved")
+			cur.args = []string{w}
 			continue
 		}
 		return nil, usagef("%q is not SQL, a command or an env of %s%s (dbmap help)", w, s.p.Name, suggest(w))
 	}
 	flush()
 	for _, it := range items {
-		if len(it.args) == 0 && !noArgs[it.cmd] && it.cmd != "notes" && it.cmd != "h" {
+		if len(it.args) == 0 && !noArgs[it.cmd] && it.cmd != "notes" && it.cmd != "h" && it.cmd != "queries" {
 			return nil, usagef("%s needs %s (dbmap help %s)", it.cmd, argName[it.cmd], it.cmd)
 		}
 	}
@@ -251,7 +262,7 @@ func (s *session) itemsFromScript(text string, base opts) ([]item, error) {
 				}
 				bufCmd, bufOpts, bufAt = first, o2, at2
 				buf.WriteString(sql)
-			case commands[first]:
+			case commands[first] || !engine.LooksLikeSQL(rest) && s.savedPath(lineAt.db, first) != "":
 				if first == "try" {
 					return nil, usagef("try takes files or one SQL argument, not a script line")
 				}

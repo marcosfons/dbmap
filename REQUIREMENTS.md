@@ -31,8 +31,8 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   with a message while the agent's call waits (R11); public examples are a fictional shop and a
   leak check keeps private names out of the repo (N5, N10).
 - Biggest gaps for v1: the Protheus dictionary (K8), health checks (H4) with
-  `stats` (H3) and `bench` (H2), the database knowledge store (K10), saved queries (Q1), schema
-  snapshots (K7), end-to-end runs with real models (N9).
+  `stats` (H3) and `bench` (H2), the database knowledge store (K10), schema snapshots (K7), end-to-end
+  runs with real models (N9).
 - Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7).
 
 ## 1. Agent ergonomics (the core)
@@ -74,9 +74,10 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - **A14 v1 [done]** `-x` expanded display, automatic for one wide row.
 - **A15 v2 [missing]** `@N` reruns a history entry, `@N old=new` with a substitution (only if it
   proves useful: agents rarely remembered ids in q).
-- **A16 v1 [missing]** Save output to a file (`-o file`, like the old q tools' `-s` into `results/`):
-  the file gets everything, the screen a summary and the path.
-
+- **A16 v1 [done]** `-o FILE`: every row (100k unless `-n`, values uncut) to the file, in the
+  format its extension names (.csv, .json, .tsv, else a table) or `-j/-c/-t`; the screen gets one
+  line with rows, columns, path and size. A second item of the call writing the same path gets
+  `name-2.ext`.
 ## 2. Projects, discovery and configuration
 
 - **P1 v1 [done]** One binary, many projects. A project is a folder with `dbmap.toml`
@@ -238,11 +239,13 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 
 ## 7. Saved queries
 
-- **Q1 v1 [missing]** Named queries in the project (`queries = "queries"`): `dbmap NAME k=v` runs
-  `queries/NAME.sql` with psql-style `:'name'` parameters; the leading comment is its help and
-  may declare `title`, `default` parameters and `timeout` (as the old q tools' `queries/`
-  folders); `dbmap queries` lists them. A name that is a command or
-  SQL keyword never shadows it.
+- **Q1 v1 [done]** Saved queries per database (`queries = "folder"`): `dbmap NAME k=v` runs
+  `folder/NAME.sql` with psql's `:'name'`, `:"name"` and `:name` (strings, comments, dollar
+  quotes and casts untouched); the leading comment is its help and may set `title`, `default`
+  parameters, `timeout` and `role`; `dbmap queries [WORD]` lists them with their parameters, one
+  match with its whole help. Commands, envs and SQL are never taken for a name; a parameter is
+  read before SQL (`table=x`). On SQL Server a file is one batch with all its result sets. Used
+  on two real query folders (Postgres checks with defaults; T-SQL batches).
 - **Q2 v2 [missing]** `flags`: saved checks that point at what looks wrong, each with the number
   that tripped it (the TypeScript q's `flags`); merges with H4.
 

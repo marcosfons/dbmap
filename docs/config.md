@@ -34,6 +34,7 @@ notes = "notes/erp.md"           # printed (its first part) the first time a ses
 migrations = "postgres/migrations"
 migrations_table = "public.schema_migrations"
 migrations_column = "version"    # the default; files match when their name starts with it
+queries = "queries"              # saved queries: dbmap NAME k=v runs queries/NAME.sql (below)
 no_ddl = true                    # vendor-owned schema: schema changes refused, even in try
 
 [db.erp.env.dev]
@@ -116,6 +117,26 @@ One dialog shows at a time across every dbmap process; calls that waited behind 
 answer when it was about the same database. `alert = "notify"` only posts a notification;
 `alert = "off"` or `DBMAP_ALERT=off` turns it off (`DBMAP_ALERT` wins over the config). A
 person at a terminal reads the block directly, and `dbmap ping` never asks.
+
+### Saved queries
+
+`queries = "folder"` on a database makes every `folder/NAME.sql` a command: `dbmap NAME k=v`
+(`NAME` may have folders: `sizes/table`). Parameters are psql's: `:'name'` a quoted literal,
+`:"name"` a quoted name, `:name` the value as written, so the file also runs with `psql -v`.
+The leading comment is its help; these lines in it set how it runs:
+
+```sql
+-- title: Open invoices of a customer
+-- default: customer=1 days=30
+-- timeout: 3m
+-- role: shop_api
+-- What is still open, oldest first. A customer with many is worth a call.
+SELECT id, status FROM sales.invoice WHERE customer_id = :'customer' AND ...
+```
+
+`dbmap queries [WORD]` lists them with their parameters; one match prints its whole help. A
+name that is a command, an env or SQL is never taken for a saved query. On SQL Server a file is
+one batch (variables, temp tables, several result sets).
 
 ## Which project
 
