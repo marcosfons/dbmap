@@ -41,8 +41,9 @@ func (s *session) lookupCatalog(ctx context.Context, it item, t *config.Target) 
 	return cat, "", nil
 }
 
-// describe answers t (a table whole) and c (columns, one line each). c takes several tables and,
-// after a table, column names or patterns to show only those.
+// describe answers t (a table whole, with what acts on it), c (columns, one line each) and
+// around (everything that acts on it, whole). c takes several tables and, after a table, column
+// names or patterns to show only those.
 func (s *session) describe(ctx context.Context, it item, w io.Writer) error {
 	t, err := s.target(it)
 	if err != nil {
@@ -99,9 +100,17 @@ func (s *session) describe(ctx context.Context, it item, w io.Writer) error {
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		if it.cmd == "t" {
+		switch it.cmd {
+		case "around":
+			if err := s.showAround(ctx, w, t, wt.t, meanings); err != nil {
+				return err
+			}
+		case "t":
 			showTable(w, wt.t, meanings, it.o.comments)
-		} else {
+			if label == "" {
+				s.showSurroundings(ctx, w, t, wt.t)
+			}
+		default:
 			showColumns(w, wt.t, wt.cols, meanings, it.o.comments)
 		}
 	}
@@ -308,7 +317,7 @@ func (s *session) routine(ctx context.Context, it item, w io.Writer) error {
 		return err
 	}
 	if len(defs) == 0 {
-		return fmt.Errorf("no function or view %s in %s (dbmap find %s)", it.args[0], t.ID(), lastPart(it.args[0]))
+		return fmt.Errorf("no function, view or trigger %s in %s (dbmap find %s)", it.args[0], t.ID(), lastPart(it.args[0]))
 	}
 	var re *regexp.Regexp
 	if it.o.grep != "" {

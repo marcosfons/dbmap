@@ -11,9 +11,11 @@ Run from any folder: the project is found from where you are (dbmap where shows 
   dbmap "SELECT ..."              read on the default env: READ ONLY, rolled back, 50 rows
   dbmap prod "SELECT ..."         an env word picks the env; @db or db.env another database
   dbmap c sales.invoice paid_at   columns (only those named after a table); → marks a foreign key
-  dbmap t sales.invoice           a table whole: columns, indexes, checks;  t sales: a schema's tables
+  dbmap t sales.invoice           a table whole: columns, keys, triggers, RLS, what uses it;  t sales: a schema
+  dbmap around sales.invoice      what a write sets off and what uses it, whole: triggers with their source,
+                                  policies, grants, cascades, views/functions/jobs that write or read it
   dbmap find customer             tables and columns named like it (regex)
-  dbmap fn sales.close_invoice -g update   a function or view; -g only matching lines
+  dbmap fn sales.close_invoice sales.open_invoice -g update   functions, views, triggers; -g matching lines
   dbmap plan -a -s "SELECT ..."   where the time goes (-a runs it, -s summary, --full raw)
   dbmap health [area]             first-glance checks: findings, the number, the next command
   dbmap stats TABLE | bench "A" "B" -r 5   server counters / variants compared by server time
@@ -129,7 +131,9 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
   ` + "`dbmap where`" + ` shows databases, envs, routes, logins, presets (` + "`--as NAME=V`" + `: login, role and
   settings, e.g. what one tenant sees) and which are read only or production.
 - Look up: ` + "`dbmap c TABLE [col...]`" + ` columns (→ marks foreign keys: ask for every table you need
-  in one call), ` + "`dbmap t TABLE`" + ` whole table, ` + "`dbmap find PATTERN`" + `, ` + "`dbmap fn NAME -g PATTERN`" + `.
+  in one call), ` + "`dbmap t TABLE`" + ` whole table, ` + "`dbmap find PATTERN`" + `, ` + "`dbmap fn NAME... -g PATTERN`" + `.
+- Before changing rows, or to find the logic around a table: ` + "`dbmap around TABLE`" + ` (triggers and what
+  they run, RLS policies, cascades, views, functions and jobs that write or read it).
 - Waiting: ` + "`dbmap wait \"SELECT ...\" --until \">= 10\"`" + ` (or --change, --stable 3; --timeout 90s),
   never sleep loops. ` + "`dbmap delta \"SELECT ...\" --after 30s`" + ` for rates.
 - Performance: ` + "`dbmap plan -a -s \"SELECT ...\"`" + ` first; ` + "`plan -a`" + ` per node; ` + "`--full`" + ` raw.

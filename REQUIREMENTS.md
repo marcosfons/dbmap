@@ -33,6 +33,8 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - Biggest gaps for v1: the Protheus dictionary (K8), the rest of the health checks (H4),
   naming patterns (K10), schema snapshots (K7), a map of an area (K11), end-to-end runs with
   real models (N9).
+- What acts on a table (K12): `t` shows triggers, RLS and what uses it, `around` the whole of
+  it, bookkeeping triggers folded; Postgres and SQLite tried, SQL Server written but untried.
 - Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7).
 
 ## 1. Agent ergonomics (the core)
@@ -193,9 +195,10 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 
 ## 6. Schema knowledge
 
-- **K1 v1 [done]** Lookups: `t` (table: columns, keys, indexes, checks; `t SCHEMA` lists a schema),
-  `c` (columns, one line each), `find` (regex over tables and columns), `fn` (function/view
-  source, Postgres).
+- **K1 v1 [done]** Lookups: `t` (table: columns, keys, indexes, checks, and what acts on it, K12;
+  `t SCHEMA` lists a schema), `c` (columns, one line each), `find` (regex over tables and
+  columns), `fn` (source of functions, procedures, views and triggers, several names per call;
+  SQLite: views and triggers).
 - **K2 v1 [done]** The catalog is cached per project/db/env in `~/.cache/dbmap/catalog`, outside
   projects, loaded only by commands that need it.
 - **K3 v1 [done]** A stale cache never steers the model: lookups verify the cache by fingerprint
@@ -231,6 +234,29 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   of them in `dbmap notes`). Missing: naming patterns of external schemas (`dt_` date, `ds_`
   description, `cd_` code; Protheus field prefixes) used by `find` and the hints to map a
   concept to columns. Knowledge points the way; it never answers instead of the database.
+- **K12 v1 [partial]** What acts on a relation, in the lookup itself: before a write the agent
+  needs what it sets off, and the logic of a schema often lives in views, functions and jobs
+  around its tables rather than in the tables. `t` adds one line each: triggers (event, WHEN,
+  the function), rules, RLS (enabled, forced or the owner bypassing it, no policy) and its
+  policies, keys of other tables that cascade from it, what a view reads, and who uses it:
+  views, routines and trigger functions on other tables that write it, read it or only name it
+  (dynamic SQL), and scheduled jobs that run them (pg_cron, TimescaleDB policies and jobs, SQL
+  Agent). Bookkeeping triggers fold into one line that still names them: a PL/pgSQL function
+  that only sets columns of the new row from no table (updated_at, an id), one named like an
+  audit, history or timestamp, one function on 5 or more tables. `around TABLE` prints each
+  whole: trigger definitions with the source of the function they run (bookkeeping ones point
+  to `fn`), policies, owner and grants, a view's definition, every user, and one `dbmap fn ...`
+  line for all their sources. Postgres: catalog and pg_depend; routine bodies read by
+  PostgreSQL's parser (SQL functions, PL/pgSQL statements and expressions), so a write is a
+  statement whose target is the table and a mention is the qualified name in text only. Tried on
+  a real Postgres (hundreds of shared audit and sync triggers, forced RLS, pg_cron and
+  TimescaleDB jobs). SQL Server: `sys.sql_expression_dependencies` with
+  `dm_sql_referenced_entities` telling writes from reads, security policies, grants, msdb job
+  steps. SQLite: from the stored SQL (no parser: a write by statement shape, else a mention).
+  Missing: SQL Server tried on a real instance; event triggers, publications and column grants
+  (Postgres); jobs of a pg_cron installed in another database; dynamic SQL that builds the name
+  (`format('%I', ...)`) is not found; SQLite bookkeeping found only by name or a single
+  self-update.
 - **K11 v1 [missing]** A map of an area in one call (q.ts `map`): each table of a schema on one
   line with rows, size, indexes and what it is; a table with what points at it and what it
   points at; `--sample` 3 rows of each.

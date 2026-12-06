@@ -3,6 +3,17 @@
 All notable changes to dbmap. Versions follow [Semantic Versioning](https://semver.org);
 `dbmap version` prints the current one. What is still missing is tracked in REQUIREMENTS.md.
 
+## [Unreleased]
+
+### Added
+- `t TABLE` shows what acts on it: triggers (bookkeeping ones like updated_at stamps, audit
+  trails and functions shared by many tables folded into one line), rules, RLS and its policies,
+  keys that cascade from it, what a view reads, and the views, functions, trigger functions
+  and jobs (pg_cron, TimescaleDB, SQL Agent) that write, read or name it.
+- `around TABLE`: all of that whole, with trigger definitions and the source they run, owner
+  and grants, a view's definition, and one `dbmap fn ...` line for every user's source.
+- `fn` finds triggers (Postgres: with the function they run) and, on SQLite, views and triggers.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

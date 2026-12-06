@@ -53,6 +53,65 @@ type Routines interface {
 	Routine(ctx context.Context, name string) ([]string, error) // one definition per overload
 }
 
+// Surrounder is an engine that tells what acts on a relation besides its columns: what a write
+// to it sets off (triggers, rules, keys that cascade), who sees which rows (row-level security,
+// grants), and the views, routines and jobs that read or write it.
+type Surrounder interface {
+	Around(ctx context.Context, schema, name string) (*Around, error)
+}
+
+// Around is what acts on one relation; a kind the engine does not have stays empty.
+type Around struct {
+	Triggers []Trigger
+	Rules    []string // rewrite rules as the engine writes them (Postgres)
+	RLS      string   // "enabled", "enabled, forced"; "" when off
+	Policies []Policy
+	Owner    string
+	Grants   []string // "role: SELECT, INSERT"
+	Cascades []Cascade
+	Reads    []string // a view's: the relations it reads
+	Users    []User
+	Notes    []string // what could not be read, and why
+}
+
+// Trigger is a trigger on the relation.
+type Trigger struct {
+	Name     string
+	Event    string // "before update of status", "after insert or delete", "instead of insert"
+	Row      bool   // for each row; else once per statement
+	Filter   string // its WHEN condition
+	Calls    string // the function it runs, when its body is not inline
+	Disabled bool
+	Shared   int      // tables whose triggers run the same function
+	Sets     []string // when all it does is set columns of the new row (updated_at, id): those
+	Def      string   // the engine's own definition
+	Source   string   // the function it runs, when Def does not hold the body
+}
+
+// Policy is a row-level security policy (Postgres) or a security predicate (SQL Server).
+type Policy struct {
+	Name, Command, Roles, Using, Check string
+	Restrictive, Disabled              bool
+}
+
+// Cascade is a foreign key of another table whose rows change when rows here are deleted or
+// their key updated.
+type Cascade struct {
+	Table              string
+	Cols               []string
+	OnDelete, OnUpdate string // cascade, set null, set default; "" when it only refuses
+}
+
+// User is an object that uses the relation.
+type User struct {
+	Kind string // view, matview, function, procedure, trigger, job
+	Name string
+	How  string // writes, reads, or mentions: its source names it, but no statement the parser could read uses it (dynamic SQL)
+	On   string // a trigger function's: the tables it fires on; a job's: its schedule
+	Via  string // a job's: the routine it runs that uses the relation
+	Text string // a job's command
+}
+
 // Planner is an engine that explains statements. Plans are engine-specific, so it returns
 // lines already written for reading.
 type Planner interface {

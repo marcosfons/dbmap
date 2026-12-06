@@ -10,12 +10,12 @@ import (
 
 // Commands and how they take their words.
 var (
-	commands = map[string]bool{"t": true, "c": true, "find": true, "fn": true, "plan": true, "wait": true, "delta": true,
+	commands = map[string]bool{"t": true, "c": true, "around": true, "find": true, "fn": true, "plan": true, "wait": true, "delta": true,
 		"try": true, "mig": true, "where": true, "ping": true, "notes": true, "mean": true, "refresh": true, "h": true, "queries": true,
 		"health": true, "stats": true, "bench": true, "learn": true}
 	noArgs  = map[string]bool{"mig": true, "where": true, "ping": true, "refresh": true}
 	takeSQL = map[string]bool{"plan": true, "wait": true, "delta": true}
-	perArg  = map[string]bool{"t": true, "find": true, "fn": true, "stats": true}
+	perArg  = map[string]bool{"t": true, "around": true, "find": true, "fn": true, "stats": true}
 )
 
 // cursor is where the next item goes: which database, env and user, as env words set them.
@@ -104,7 +104,7 @@ func (s *session) itemsFromWords(words []string, o opts, db, env, user string) (
 	return items, nil
 }
 
-var argName = map[string]string{"t": "a table", "c": "a table", "find": "a pattern", "fn": "a function or view",
+var argName = map[string]string{"t": "a table", "c": "a table", "around": "a table or view", "find": "a pattern", "fn": "a function, view or trigger",
 	"plan": "a statement", "wait": "a statement", "delta": "a statement", "try": "files or SQL", "mean": `NAME "meaning"`,
 	"stats": "a table or function", "bench": "statements to compare", "learn": `"what was found, and how it was confirmed"`}
 

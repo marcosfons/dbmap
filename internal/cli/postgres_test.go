@@ -91,6 +91,16 @@ func TestPostgres(t *testing.T) {
 		"GRANT SELECT ON ALL TABLES IN SCHEMA crm, sales TO " + role,
 		"ALTER TABLE sales.invoice ENABLE ROW LEVEL SECURITY",
 		"CREATE POLICY by_customer ON sales.invoice TO " + role + " USING (customer_id = current_setting('app.customer')::int)",
+		// What acts on sales.invoice: a bookkeeping trigger, a trigger elsewhere that writes it,
+		// a view and a function that read it, a key that cascades from it.
+		"ALTER TABLE sales.invoice ADD COLUMN updated_at timestamptz, ADD COLUMN total numeric NOT NULL DEFAULT 0",
+		"CREATE TABLE sales.invoice_line (invoice_id int NOT NULL REFERENCES sales.invoice ON DELETE CASCADE, amount numeric NOT NULL)",
+		"CREATE FUNCTION public.set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW.updated_at := now(); RETURN NEW; END$$",
+		"CREATE TRIGGER invoice_touch BEFORE UPDATE ON sales.invoice FOR EACH ROW EXECUTE FUNCTION public.set_updated_at()",
+		"CREATE FUNCTION sales.recalc_total() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN UPDATE sales.invoice SET total = (SELECT coalesce(sum(amount), 0) FROM sales.invoice_line WHERE invoice_id = NEW.invoice_id) WHERE id = NEW.invoice_id; RETURN NULL; END$$",
+		"CREATE TRIGGER line_total AFTER INSERT OR UPDATE ON sales.invoice_line FOR EACH ROW EXECUTE FUNCTION sales.recalc_total()",
+		"CREATE VIEW sales.open_invoice AS SELECT i.id, c.name FROM sales.invoice i JOIN crm.customer c ON c.id = i.customer_id WHERE i.status = 'open'",
+		"CREATE FUNCTION sales.invoices_of(cid int) RETURNS SETOF sales.invoice LANGUAGE sql STABLE AS 'SELECT * FROM sales.invoice WHERE customer_id = cid'",
 	} {
 		if _, err := shop.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -133,6 +143,13 @@ func TestPostgres(t *testing.T) {
 	expect(1, []string{"paid_at is a column of: sales.payment (joins by invoice_id)"}, "SELECT i.paid_at FROM sales.invoice i")
 	expect(0, []string{"customer_id integer NOT NULL → crm.customer"}, "c", "sales.invoice")
 	expect(0, []string{"crm.customer"}, "find", "custom")
+	expect(0, []string{"trigger bookkeeping: invoice_touch (sets updated_at)", "rls enabled, not forced: the owner bypasses it",
+		"policy by_customer (all, to " + role + ") using (customer_id = (current_setting('app.customer'", "cascade → sales.invoice_line (invoice_id) on delete cascade",
+		"written by trigger sales.recalc_total() on sales.invoice_line", "read by view sales.open_invoice", "function sales.invoices_of"}, "t", "sales.invoice")
+	expect(0, []string{"CREATE TRIGGER line_total AFTER INSERT OR UPDATE ON sales.invoice_line FOR EACH ROW EXECUTE FUNCTION sales.recalc_total()", "BEGIN UPDATE sales.invoice SET total",
+		"-- grants", role + ": SELECT", "sources in one call: dbmap fn sales.recalc_total sales.open_invoice sales.invoices_of"}, "around", "sales.invoice", "sales.invoice_line")
+	expect(0, []string{"reads crm.customer, sales.invoice", "WHERE i.status = 'open'::text"}, "around", "sales.open_invoice")
+	expect(0, []string{"CREATE TRIGGER invoice_touch", "NEW.updated_at := now()", "== fn sales.open_invoice"}, "fn", "invoice_touch", "sales.open_invoice")
 	expect(1, []string{"--write"}, "UPDATE sales.invoice SET status = 'void' WHERE id = 10")
 	expect(1, []string{"read only"}, "UPDATE sales.invoice SET status = 'void' WHERE id = 10", "--write")
 	expect(0, []string{"UPDATE 1"}, "rw", "UPDATE sales.invoice SET status = 'void' WHERE id = 10", "--write")
@@ -165,6 +182,7 @@ func TestPostgres(t *testing.T) {
 	expect(0, []string{"rows"}, "psql", "plan", "-a", "-s", "SELECT * FROM sales.invoice")
 	expect(0, []string{"same rows (3"}, "psql", "bench", "SELECT * FROM sales.invoice", "TABLE sales.invoice", "-r", "1")
 	expect(0, []string{"health of shop.psql:"}, "psql", "health", "indexes")
+	expect(0, []string{"written by trigger sales.recalc_total() on sales.invoice_line"}, "psql", "t", "sales.invoice")
 }
 
 // psqlEnv is an env reaching the scratch database through a psql command line, when the

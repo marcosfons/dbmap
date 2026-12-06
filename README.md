@@ -148,9 +148,10 @@ is found from parent and cousin folders: [docs/config.md](docs/config.md).
 | `dbmap -d archive "SELECT ..."` | another database on the same server (SQL Server instances hold many) |
 | `dbmap --as tenant=ORG "SELECT ..."` | as a preset: a login, a role and session settings (RLS) |
 | `dbmap c sales.invoice paid_at` | columns, only those named after the table; `→` marks foreign keys |
-| `dbmap t sales.invoice` / `dbmap t sales` | a table whole / a schema's tables |
+| `dbmap t sales.invoice` / `dbmap t sales` | a table whole, with its triggers, RLS and what uses it / a schema's tables |
+| `dbmap around sales.invoice` | what acts on it, whole: triggers and the source they run, policies, grants, cascading keys, the views, functions and jobs that write or read it |
 | `dbmap find customer` | tables and columns named like it |
-| `dbmap fn sales.close_invoice -g update` | a function or view, only the matching lines |
+| `dbmap fn sales.close_invoice sales.open_invoice -g update` | functions, views and triggers, several in one call; `-g` only the matching lines |
 | `dbmap plan -a -s "SELECT ..."` | where the time goes, with warnings (Postgres and SQL Server) |
 | `dbmap health [area]` | first-glance checks: each finding with its number and the next command |
 | `dbmap stats sales.invoice` | what the server counts about a table, its indexes, a function |

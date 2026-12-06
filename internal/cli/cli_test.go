@@ -144,3 +144,59 @@ func TestHeal(t *testing.T) {
 		t.Fatalf("no candidate must not rewrite: %q", fixed)
 	}
 }
+
+// TestAround checks what t and around tell about what acts on a table, on SQLite: triggers
+// (bookkeeping folded), keys that cascade, and the views and triggers elsewhere that use it.
+func TestAround(t *testing.T) {
+	dir := project(t)
+	db, err := sql.Open("sqlite", filepath.Join(dir, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"ALTER TABLE organization ADD COLUMN updated_at TEXT",
+		"ALTER TABLE organization ADD COLUMN members INTEGER NOT NULL DEFAULT 0",
+		"CREATE TABLE badge (member_id INTEGER REFERENCES member(id) ON DELETE CASCADE, name TEXT)",
+		"CREATE TRIGGER organization_touch AFTER UPDATE ON organization BEGIN UPDATE organization SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id; END",
+		"CREATE TRIGGER member_count AFTER INSERT ON member BEGIN UPDATE organization SET members = members + 1 WHERE id = NEW.organization_id; END",
+		"CREATE VIEW member_email AS SELECT m.email, o.display_name FROM member m JOIN organization o ON o.id = m.organization_id",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+
+	out, code := call("t", "organization", "member")
+	for _, want := range []string{
+		"trigger bookkeeping: organization_touch (sets updated_at)",
+		"written by trigger member_count on member",
+		"read by view member_email",
+		"trigger member_count: after insert, each row",
+		"cascade → badge (member_id) on delete cascade",
+		"(dbmap around organization: each one whole)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("t: missing %q in:\n%s", want, out)
+		}
+	}
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	out, code = call("around", "organization", "member_email")
+	for _, want := range []string{
+		"-- triggers (1)", "organization_touch [bookkeeping: sets updated_at]", "CREATE TRIGGER organization_touch",
+		"-- used by (2)", "written by trigger member_count on member", "sources in one call: dbmap fn member_count member_email",
+		"reads member, organization", "CREATE VIEW member_email",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("around: missing %q in:\n%s", want, out)
+		}
+	}
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	if out, code = call("fn", "member_count", "member_email"); code != 0 || !strings.Contains(out, "== fn member_email") || !strings.Contains(out, "CREATE TRIGGER member_count") {
+		t.Fatalf("fn of a trigger and a view in one call: %d\n%s", code, out)
+	}
+}

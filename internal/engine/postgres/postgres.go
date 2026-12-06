@@ -243,11 +243,15 @@ func (c *conn) Catalog(ctx context.Context) (*catalog.Catalog, error) {
 
 func (c *conn) Fingerprint(ctx context.Context) (string, error) { return c.value(ctx, fingerprintSQL) }
 
-// Routine returns the definition of each function, procedure or view with that name.
+// Routine returns the definition of each function, procedure, view or trigger with that name
+// (a trigger with the function it runs; its schema is its table's).
 func (c *conn) Routine(ctx context.Context, name string) ([]string, error) {
 	schema, rel, ok := strings.Cut(name, ".")
 	if !ok {
 		schema, rel = "", name
+	}
+	if i := strings.IndexByte(rel, '('); i > 0 { // sales.close(integer), as around lists it
+		rel = rel[:i]
 	}
 	where := "%s = " + quoteLit(rel)
 	if schema != "" {
@@ -258,8 +262,12 @@ SELECT pg_get_functiondef(p.oid) AS d FROM pg_proc p JOIN pg_namespace n ON n.oi
  WHERE p.prokind IN ('f', 'p') AND %s
 UNION ALL
 SELECT format('CREATE %%s %%I.%%I AS%%s', CASE c.relkind WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'VIEW' END, n.nspname, c.relname, E'\n' || pg_get_viewdef(c.oid, true))
-  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('v', 'm') AND %s) x`,
-		fmt.Sprintf(where, "p.proname"), fmt.Sprintf(where, "c.relname"))
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('v', 'm') AND %s
+UNION ALL
+SELECT pg_get_triggerdef(t.oid, true) || E';\n\n' || pg_get_functiondef(t.tgfoid)
+  FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE NOT t.tgisinternal AND %s) x`,
+		fmt.Sprintf(where, "p.proname"), fmt.Sprintf(where, "c.relname"), fmt.Sprintf(where, "t.tgname"))
 	js, err := c.value(ctx, sql)
 	if err != nil || js == "" {
 		return nil, err

@@ -474,7 +474,7 @@ func kindName(k engine.Kind) string {
 }
 
 // dbCommands reach a database; the others answer from the project and cache.
-var dbCommands = map[string]bool{"sql": true, "saved": true, "health": true, "stats": true, "bench": true, "t": true, "c": true, "find": true, "fn": true, "plan": true, "try": true,
+var dbCommands = map[string]bool{"sql": true, "saved": true, "health": true, "stats": true, "bench": true, "t": true, "c": true, "around": true, "find": true, "fn": true, "plan": true, "try": true,
 	"wait": true, "delta": true, "mig": true, "ping": true, "refresh": true}
 
 func (s *session) dispatch(ctx context.Context, it item, r *result) error {
@@ -486,7 +486,7 @@ func (s *session) dispatch(ctx context.Context, it item, r *result) error {
 		return s.plan(ctx, it, w)
 	case "try":
 		return s.try(ctx, it, w)
-	case "t", "c":
+	case "t", "c", "around":
 		return s.describe(ctx, it, w)
 	case "find":
 		return s.find(ctx, it, w)
