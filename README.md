@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/marcosfons/dbmap/releases/latest"><img src="https://img.shields.io/badge/release-v0.1.0-2f81f7" alt="Release v0.1.0"></a>
+  <a href="https://github.com/marcosfons/dbmap/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.0-2f81f7" alt="Release v0.2.0"></a>
   <img src="https://img.shields.io/badge/engines-Postgres%20%7C%20SQL%20Server%20%7C%20SQLite-336791" alt="Postgres, SQL Server and SQLite">
   <img src="https://img.shields.io/badge/go-1.27%2B%2C%20one%20binary-00add8" alt="Go 1.27+, one binary">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-97ca00" alt="MIT license"></a>

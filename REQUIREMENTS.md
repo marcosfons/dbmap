@@ -20,7 +20,7 @@ Releases before v1 is complete are 0.x (0.1.0 is the first).
 it works (what is missing follows), **[improve]** works but is bad in a way that matters,
 **[missing]** not started.
 
-## Where it stands (0.1.0)
+## Where it stands (0.2.0)
 
 - Built: projects and discovery, config and secrets, routes (tunnel, exec, NetBird and custom
   checks, diagnosis), Postgres (pgx, psql over ssh, libpg_query) and SQLite, safe reads,

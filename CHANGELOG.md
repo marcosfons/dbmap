@@ -3,6 +3,29 @@
 All notable changes to dbmap. Versions follow [Semantic Versioning](https://semver.org);
 `dbmap version` prints the current one. What is still missing is tracked in REQUIREMENTS.md.
 
+## [0.2.0] - 2026-12-06
+
+### Added
+- SQL Server: reads in a rolled-back transaction with a lock timeout and the server stopping at
+  the row limit, `-d DB` for any database of the instance (Postgres too), catalog and lookups,
+  hints on errors, `fn`, estimated and actual plans with the server's missing indexes, a file or
+  batch kept whole with all its result sets, `--role` and `--set`.
+- Presets: `--as NAME=V,...` acts as a login, a role and session settings in one word (what one
+  tenant sees under RLS); `where` lists them.
+- Saved queries: `dbmap NAME k=v` runs a database's `queries/NAME.sql` with psql parameters,
+  defaults, timeout and role from its header; `dbmap queries [WORD]` lists them.
+- `-o FILE`: every row to a CSV, JSON, TSV or table file, one line on the screen.
+- `health [area]`: 21 Postgres and 10 SQL Server first-glance checks, each finding with its
+  number and the next command; `stats TABLE`; `bench "A" "B"` compares variants by server time
+  and checks they return the same rows.
+- `learn "..."`: findings about a database, shown with its notes on a session's first touch.
+- `port` may come from an env file; a TLS mismatch is a block that names the setting.
+- `make itest`: the whole stack on a throwaway Postgres in Docker, over pgx and psql.
+
+### Changed
+- A dead route reports in 1.5 s when a VPN check is down (was up to 11 s) and 5 s otherwise
+  (was up to 14 s); the psql route reports a dead hop as CANNOT REACH instead of a query error.
+
 ## [0.1.0] - 2026-12-06
 
 First release: one command for AI agents and people to reach databases, replacing the
