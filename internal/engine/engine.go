@@ -1,0 +1,185 @@
+// Package engine is the contract between the CLI and each database module. Every engine
+// implements Conn (query and catalog); extra abilities are optional interfaces the CLI asks for
+// with a type assertion, so a Postgres-only feature needs nothing from SQLite.
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/marcosfons/dbmap/internal/catalog"
+	"github.com/marcosfons/dbmap/internal/config"
+)
+
+// Result is what one statement gave back, already sized for printing.
+type Result struct {
+	Columns []string
+	Rows    [][]any // values: nil, string, json.Number, bool, or nested JSON
+	More    bool    // rows exist past the limit
+	Tag     string  // command tag of a write ("UPDATE 3")
+	Took    time.Duration
+}
+
+// Query says how to run a statement.
+type Query struct {
+	SQL      string
+	Limit    int // rows fetched; one more is read to tell if there are more
+	CellCap  int // characters of one value; longer values are cut in the database when it can
+	Role     string
+	Settings map[string]string // session settings for the transaction (RLS tenant and the like)
+	Timeout  time.Duration
+}
+
+// Conn is an open connection (or pool) to one target. It must be safe for concurrent use.
+type Conn interface {
+	// Read runs one read-only statement in a transaction that is rolled back.
+	Read(ctx context.Context, q Query) (*Result, error)
+	// Write runs statements in one transaction, committed unless rollback is set.
+	Write(ctx context.Context, q Query, rollback bool) ([]*Result, error)
+	// Catalog reads every table, column, key and index.
+	Catalog(ctx context.Context) (*catalog.Catalog, error)
+	// Fingerprint is a cheap value that changes when the schema does.
+	Fingerprint(ctx context.Context) (string, error)
+	Close()
+}
+
+// Routines is an engine with functions and views whose source can be shown.
+type Routines interface {
+	Routine(ctx context.Context, name string) ([]string, error) // one definition per overload
+}
+
+// Planner is an engine that explains statements. Plans are engine-specific, so it returns
+// lines already written for reading.
+type Planner interface {
+	Plan(ctx context.Context, q Query, o PlanOpts) ([]string, error)
+}
+
+// PlanOpts: Analyze runs the statement; Summary keeps only time, rows, hot nodes, warnings;
+// Full is the engine's own complete text.
+type PlanOpts struct{ Analyze, Summary, Full bool }
+
+// Driver is an engine module: how to open it and, when it has one, its own SQL parser.
+type Driver struct {
+	Open  func(ctx context.Context, t *config.Target, addr Addr) (Conn, error)
+	Parse func(sql string) ([]Statement, error) // nil: the engine has no parser in dbmap
+}
+
+// Addr is where to connect after routing: a TCP host and port, a file, or a command to run.
+type Addr struct {
+	Host string
+	Port int
+	Path string
+	Exec []string // argv of a remote or local client (psql); set instead of Host
+}
+
+var drivers = map[string]Driver{}
+
+// Register adds an engine; drivers call it from init.
+func Register(name string, d Driver) { drivers[name] = d }
+
+// Get finds an engine by name.
+func Get(name string) (Driver, error) {
+	d, ok := drivers[name]
+	if !ok {
+		names := make([]string, 0, len(drivers))
+		for n := range drivers {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		return Driver{}, fmt.Errorf("engine %q is not supported (have: %s)", name, strings.Join(names, ", "))
+	}
+	return d, nil
+}
+
+// Open finds the engine of t and opens it.
+func Open(ctx context.Context, t *config.Target, addr Addr) (Conn, error) {
+	d, err := Get(t.Engine)
+	if err != nil {
+		return nil, err
+	}
+	return d.Open(ctx, t, addr)
+}
+
+// Parse splits and classifies SQL with the engine's own parser, or, for an engine without one,
+// splits on ";" and classifies by the first keyword. The fallback only shapes messages: what a
+// statement may do is enforced by the database (read-only transaction or read-only open).
+func Parse(engineName, sql string) ([]Statement, error) {
+	if d, err := Get(engineName); err == nil && d.Parse != nil {
+		return d.Parse(sql)
+	}
+	var out []Statement
+	for _, s := range Split(sql) {
+		w := FirstWord(s)
+		out = append(out, Statement{SQL: s, Kind: kindOfWord(w), NoWhere: (w == "update" || w == "delete") && !hasWhere(s)})
+	}
+	return out, nil
+}
+
+// StmtKind says what a statement does.
+type StmtKind int
+
+const (
+	Read    StmtKind = iota // returns rows, changes nothing
+	Utility                 // SHOW, EXPLAIN, PRAGMA: reads, but cannot be wrapped as a subquery
+	Write                   // changes rows
+	DDL                     // changes the schema or grants
+	Tx                      // BEGIN, COMMIT, SET: transaction or session control
+)
+
+// Statement is one statement as the engine's parser sees it.
+type Statement struct {
+	SQL     string
+	Kind    StmtKind
+	NoWhere bool   // an UPDATE or DELETE without WHERE
+	Tables  []Name // relations it names (CTE names excluded), where they are written
+	Columns []Name // column references as written: Qual is the alias or table, if any
+}
+
+// Name is a reference in the statement text: Start is its byte offset in Statement.SQL and Len
+// the length of what is written there, so a fix replaces exactly that span.
+type Name struct {
+	Qual, Name, Alias string
+	Start, Len        int
+}
+
+// Kind classifies a failure so the CLI can say who must act on it.
+type Kind int
+
+const (
+	KindQuery   Kind = iota // the statement is wrong: the agent fixes it
+	KindRoute               // the network path is down: the person fixes it
+	KindAuth                // login refused
+	KindNoDB                // the database does not exist
+	KindTimeout             // statement or lock timeout
+	KindDenied              // permission denied on an object
+)
+
+// Error is a failure with its kind and, for statement errors, the engine's code and position.
+type Error struct {
+	Kind     Kind
+	Code     string // SQLSTATE or engine code
+	Msg      string
+	Detail   string
+	Hint     string
+	Position int // 1-based character in the statement, 0 when unknown
+}
+
+func (e *Error) Error() string { return e.Msg }
+
+// KindOf returns the kind of err, KindQuery when it is not an *Error.
+func KindOf(err error) Kind {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Kind
+	}
+	return KindQuery
+}
+
+// Unsupported is the error of a command an engine does not offer.
+func Unsupported(cmd, engine string) error {
+	return fmt.Errorf("%s: not supported on %s", cmd, engine)
+}

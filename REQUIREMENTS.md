@@ -1,0 +1,321 @@
+# dbmap requirements
+
+dbmap is one global command (`~/.local/bin/dbmap`) that AI agents and people use to reach
+databases: look up names, run read-only queries, wait for a value, check health. It replaces the
+per-folder `bin/q` scripts (bash, Python and TypeScript ones, and a lab's tools for an external
+database); where they come from and what was measured about them is in
+[docs/background.md](docs/background.md).
+
+**The measure of every feature: fewer tool calls to reach the answer.** Each agent tool call
+re-reads the whole conversation, so a second call costs far more than a longer first answer.
+Measured on a TypeScript q (263 calls, 35 sessions): 16% of calls only found or fixed a name, 80% of
+outputs were piped through `head`/`tail`/`grep`, 14% of calls failed, and agents retyped long
+queries after errors. Every requirement below is there to remove one of those calls.
+
+**Milestone**: **v1** = the first complete version (Postgres, SQLite, SQL Server, the Protheus
+dictionary, database knowledge, health), **v2** = next, **later** = written down, not planned yet.
+Releases before v1 is complete are 0.x (0.1.0 is the first).
+
+**Status**, kept current with every change: **[done]** works and is tested, **[partial]** some of
+it works (what is missing follows), **[improve]** works but is bad in a way that matters,
+**[missing]** not started.
+
+## Where it stands (0.1.0)
+
+- Built: projects and discovery, config and secrets, routes (tunnel, exec, NetBird and custom
+  checks, diagnosis), Postgres (pgx, psql over ssh, libpg_query) and SQLite, safe reads,
+  batches and scripts, self-healing names and hints, lookups, plans, writes and `try`, `wait`,
+  `delta`, migrations, notes, meanings, history, help.
+- The person is alerted on their desktop when a route is down and can Retry, Run fix or Stop
+  with a message while the agent's call waits (R11); public examples are a fictional shop and a
+  leak check keeps private names out of the repo (N5, N10).
+- Biggest gaps for v1: SQL Server (E6) and the Protheus dictionary (K8), health checks (H4) with
+  `stats` (H3) and `bench` (H2), the database knowledge store (K10), saved queries (Q1), schema
+  snapshots (K7), end-to-end runs with real models (N9).
+- Known bad: a dead route takes up to ~15 s to report (R4); timestamps print as wide ISO JSON
+  (A2); hints include partman template tables (A7); no integration test against a real Postgres (N3).
+
+## 1. Agent ergonomics (the core)
+
+- **A1 v1 [done]** One call answers one question: many items per call (names, statements split
+  on `;`, a script on stdin), four at a time, printed in order under `== item`. One failing
+  item never stops the others; the exit code says if any failed.
+- **A2 v1 [improve]** Output sized for a model: rows, cell width and characters per table are
+  capped, and every cut says how to get more. Improve: timestamps print as JSON ISO
+  (`2026-10-28T07:07:28.423891+00:00`), wider than needed; a zero-row result prints
+  `(no rows)` without its column names.
+- **A3 v1 [done]** Output ends with `(dbmap: 3.1k chars, read it whole)`; help and the prompt
+  say pipes and `2>&1` are not needed. A global agent rule like "pipe long output through tail"
+  needs an exception for dbmap, or agents keep piping: the README says so.
+- **A4 v1 [done]** Filters inside the tool replace `| grep`: `c TABLE col...`, `fn X -g pattern`,
+  `help TOPIC`.
+- **A5 v1 [done]** Comments cut to ~100 chars with `…`; whole with `--comments`.
+- **A6 v1 [done]** No noise: no SQL echo for a single item, no history ids, no decorative lines.
+- **A7 v1 [partial]** A failed query answers with what fixes it: tables named like a wrong one,
+  close columns, where a column really lives and how it joins, the columns of every table it
+  names and the keys between them, missing FROM names, ambiguous columns, timeouts, operators.
+  Missing: broken constraints (the check/FK/unique key read plainly, the failing values),
+  missing grants (what the role has), function signatures in the hint itself. Improve: partman
+  `template_*` tables show up among "is a column of".
+- **A8 v1 [partial]** Self-healing reads: when a read fails on a name and exactly one fix exists
+  (one table with that name in any schema; one column of the right table a small edit away),
+  dbmap reruns the fixed query and prints `-- ran with a → b`. Never for writes or with two
+  candidates. Done for Postgres (spans from libpg_query, tested on real data); missing for
+  engines without a parser (SQLite: hints only).
+- **A9 v1 [done]** `c` marks foreign keys (`customer_id bigint → crm.customer`) so the agent
+  asks for every table it needs in one call.
+- **A10 v1 [done]** Callable from any folder; finds its project itself (section 2).
+- **A11 v1 [partial]** Help is ~2.3k chars, topics one screen, `dbmap prompt` the CLAUDE.md
+  snippet (~1.7k chars). Missing: the snippet installed in the projects' CLAUDE.md files.
+- **A12 v1 [partial]** Works for small models on low effort: few verbs, forgiving parsing (SQL may
+  start with `--`, env words anywhere, flags anywhere, "did you mean" for commands). Missing:
+  trying it with a small model on low effort and fixing what it trips on.
+- **A13 v1 [done]** Machine formats `-j`, `-c`, `-t`: every row (1000 unless `-n`), notes on stderr.
+- **A14 v1 [done]** `-x` expanded display, automatic for one wide row.
+- **A15 v2 [missing]** `@N` reruns a history entry, `@N old=new` with a substitution (only if it
+  proves useful: agents rarely remembered ids in q).
+- **A16 v1 [missing]** Save output to a file (`-o file`, like the old q tools' `-s` into `results/`):
+  the file gets everything, the screen a summary and the path.
+
+## 2. Projects, discovery and configuration
+
+- **P1 v1 [done]** One binary, many projects. A project is a folder with `dbmap.toml`
+  ([docs/config.md](docs/config.md)).
+- **P2 v1 [done]** Resolution: `-P name|path` / `DBMAP_PROJECT`; otherwise the project whose root or
+  `scope` holds the current folder most closely (the nearest `dbmap.toml` above is registered
+  first). Parent (`~/work/shop`), child and cousin (`~/work/acme/api-server` →
+  `~/work/acme/dba`) folders resolve; two equal claims are reported.
+- **P3 v1 [done]** Projects register in `~/.config/dbmap/projects.toml` the first time dbmap runs
+  inside them; vanished projects drop out.
+- **P4 v1 [done]** Many databases per project (`[db.NAME]`, e.g. a SQL Server and a Postgres),
+  each with an engine and envs (`[db.NAME.env.dev]`); default database and env; `prod` is never
+  the default.
+- **P5 v1 [done]** Env words anywhere: `dbmap prod "..."`, `@db`, `db.env`.
+- **P6 v1 [done]** Secrets never in `dbmap.toml`: `${VAR}` from env files the config names
+  (anywhere on disk, per project, database or env) or the environment; read literally, never as shell.
+- **P7 v1 [improve]** No password, token or DSN in output, errors, logs or history. Improve: audit
+  the messages ssh, psql and drivers return (only pgx's config error is scrubbed today).
+- **P8 v1 [done]** `access = "read" | "write"` per env and user; `prod = true` marked in output.
+- **P9 v1 [partial]** Many users per env (`[db.X.env.prod.users.admin]`, `-u admin`), `--role`
+  (`SET LOCAL ROLE`) and `--set name=value` session settings. Missing: named presets per
+  database so RLS testing is one word (the TypeScript q's `--org UUID --as PRINCIPAL` = the
+  app's role plus its tenant and principal settings).
+- **P10 v1 [partial]** `dbmap where` prints project, databases, envs, routes, access. Missing:
+  `dbmap config check` (validate every env, its env files and variables, without connecting).
+- **P11 v2 [missing]** `dbmap init` writes a commented `dbmap.toml` (from a `.env` when there is one).
+
+## 3. Reaching the database (routes and preflight)
+
+- **R1 v1 [done]** Direct: host/port, local socket host, a SQLite file.
+- **R2 v1 [partial]** SSH tunnel through hops (`ssh = ["jump", "vm"]`) with the system ssh (config,
+  keys, agent, ProxyJump), one master per hop chain (ControlMaster, 30 min), forward on a port
+  derived from the destination. Implemented; missing: a test against a real tunnelled server
+  (a server behind a jump host, a standby behind an allowlist), and checking the forward
+  survives ControlPersist.
+- **R3 v1 [done]** Remote exec: psql run on a host over ssh (`docker compose exec`), tested on
+  a real dev VM; same read-only SQL as the TCP path.
+- **R4 v1 [improve]** A dead route reported fast. Today diagnosis runs after a connection fails:
+  ssh's 5 s connect timeout, one retry after 1 s, then the probes, so up to ~15 s. Improve: run
+  cheap local checks first (NetBird interface/status cached for a minute) and skip the retry
+  when a precondition is down.
+- **R5 v1 [done]** A dead route is addressed to the person: exit 3, `CANNOT REACH db.env - what`,
+  why, the fix command, and "agent: stop and ask". The person also sees it on screen (R11).
+- **R6 v1 [done]** Classified: VPN down or on the wrong NetBird profile or session expired, custom
+  check down, hop unreachable, DNS, ssh login refused, host key, tunnel up but server not
+  answering, login refused, database missing.
+- **R7 v1 [partial]** Transient failures retried before reporting: connecting is retried once.
+  Missing: retry of a statement cancelled by a hot standby's recovery conflict (SQLSTATE 40001,
+  "conflict with recovery" on a hot standby) and of a connection dropped mid-call.
+- **R8 v1 [done]** Connect timeout 5 s, statement timeout 120 s (per env, `--timeout` per call),
+  lock timeout 2 s on Postgres.
+- **R9 v1 [done]** `dbmap ping` checks every env of a database in parallel, with its preconditions.
+- **R10 v1 [missing]** VPN client checks built in for clients other than NetBird (macOS
+  `scutil --nc`, WireGuard, OpenVPN, Tailscale), like NetBird's; today each needs a
+  `[check.NAME]` command with its `run`.
+- **R11 v1 [partial]** The person fixes a dead route while the agent waits, instead of the agent
+  ending its turn: when stdout is not a terminal and there is a desktop, a dialog shows the block
+  with **Retry** (connect again; still down shows the new reason), **Run fix** (when the fix is a
+  safe command: `netbird up`, a profile switch, a check's `run`) and **Stop** with a message the
+  agent receives as `person: ...` plus "do not retry". It closes after `alert_timeout` (60 s,
+  under an agent's 2 min tool call). One dialog at a time across processes; calls that waited
+  take its answer for the same target. `alert = "notify" | "off"`, `DBMAP_ALERT`; `ping` never
+  asks. Done on macOS (osascript), tested by hand on the timeout path. Missing: Retry and Run fix
+  tried in a real outage; the Linux path (zenity, notify-send) untried; the time spent waiting
+  for the person told to the agent when Retry worked.
+
+## 4. Engines
+
+- **E1 v1 [done]** One CLI over engine modules: shared core (`Read`, `Write`, `Catalog`,
+  `Fingerprint`), optional abilities by interface (`Planner`, `Routines`); a missing one says
+  `plan: not supported on sqlite`.
+- **E2 v1 [done]** Engine-specific features are expected; they share flags and output, not semantics.
+- **E3** Priority: Postgres **v1 [done]**, SQLite **v1 [done]**, SQL Server **v1 [missing]**
+  (E6), MySQL **later [missing]**.
+- **E4 v1 [partial]** Postgres: pgx for TCP, psql for exec routes. Missing: psql meta commands
+  (`\set`, `\gset`) in `try` scripts on the psql route (q.ts supported them); the psql route
+  cannot tell NULL from '' in utility results (SHOW).
+- **E5 v1 [done]** SQLite opened read-only (`mode=ro`, `query_only`) unless the env allows writes.
+- **E6 v1 [missing]** SQL Server: `go-mssqldb`; one instance holds many databases, so the
+  database is part of the target (`-d DB`, `db.schema.table` names, a default database per env);
+  reads in a transaction that is rolled back with `SET LOCK_TIMEOUT` and a query timeout (SQL
+  Server has no READ ONLY transaction: the login's rights are the real guard, plus refusal of
+  writes before sending); encrypt/trust settings per env (`MSSQL_ENCRYPT`); errors with their
+  number and line; catalog per database, loaded lazily (K4); plans from `SET SHOWPLAN_XML ON`
+  (estimated) and `STATISTICS XML` (actual), summarized like Postgres plans; health from DMVs
+  (what the Python q's health, lock, plan, profile and benchmark scripts do, see
+  docs/background.md); SQL understood through the server (N8).
+
+## 5. Reading safely, writing deliberately
+
+- **S1 v1 [done]** Reads: one statement per `READ ONLY` transaction, rolled back, with timeouts;
+  rows come through a cursor, which also refuses a data-modifying `WITH`.
+- **S2 v1 [done]** Writes only with `--write` on `access = "write"`; DDL also `--ddl`;
+  UPDATE/DELETE without WHERE also `--all-rows`; production refused unless `allow_prod_write`.
+- **S3 v1 [partial]** `try`: files and SQL in one transaction that always rolls back; an error names
+  the file and line. Tested on SQLite; missing: a Postgres test of the file:line mapping.
+- **S4 v1 [done]** Row cap in the database; long values cut in Postgres with their real size
+  (`…[2 MB]`); SQLite cuts after reading.
+- **S5 v1 [done]** `no_ddl = true` (vendor schemas like an ERP's) refuses schema changes, even in `try`.
+
+## 6. Schema knowledge
+
+- **K1 v1 [done]** Lookups: `t` (table: columns, keys, indexes, checks; `t SCHEMA` lists a schema),
+  `c` (columns, one line each), `find` (regex over tables and columns), `fn` (function/view
+  source, Postgres).
+- **K2 v1 [done]** The catalog is cached per project/db/env in `~/.cache/dbmap/catalog`, outside
+  projects, loaded only by commands that need it.
+- **K3 v1 [done]** A stale cache never steers the model: lookups verify the cache by fingerprint
+  (cheap) before answering; a name the cache lacks triggers one live refresh; rewrites are
+  proven by rerunning; cached answers when the database is down say their age; `--offline`.
+- **K4 v1 [partial]** Refresh only when the fingerprint changed. Missing: per database and per
+  schema refresh for big instances (a SQL Server with many databases, schemas and tables), so one
+  lookup does not introspect everything.
+- **K5 v1 [done]** Notes per database (`notes = "notes/tms.md"`): the part before the second
+  heading prints the first time an agent session touches that database; `dbmap notes [db]`
+  prints it whole. Improve later: shown only when a session id is known (Claude Code's).
+- **K6 v1 [done]** Meanings: `dbmap mean TABLE[.COL] "what it is"` records a meaning confirmed
+  against real rows with the date in the project's `meanings.tsv` (db, name, meaning, date);
+  `t`, `c` and `find` show it with `[checked]`.
+- **K7 v1 [missing]** Schema snapshots in the project (`schema_dir`, like a `postgres/schema` folder,
+  with `<schema>.proposal.sql`) as a second source: comments, grants, RLS as written, the
+  proposal of a table, and a mark when snapshot and live disagree (q.ts's `t -p`, `live`).
+- **K8 v1 [missing]** Protheus (the TOTVS ERP, on SQL Server): tables do not carry the name of
+  what they store; the dictionary does. dbmap reads it so names work like any other database:
+  SX2 (table code to name and physical table, `SA1` → `SA1010`, the suffix is the company), SX3
+  (fields: title, description, type, size, combo values `X3_CBOX`), SIX (indexes), SX9
+  (relations). `find cliente` finds `SA1010`; `c SA1010` shows each field's title and allowed
+  values; hints know the conventions: `D_E_L_E_T_ = '*'` marks deleted rows, `R_E_C_N_O_` is the
+  row id, `*_FILIAL` the branch. Verify on the instance where the dictionary lives (in the
+  database in recent releases) before building. The schema is vendor-owned: `no_ddl`.
+- **K9 later [missing]** Offline catalog export to TSV (like the external database lab's `schema/*.tsv`
+  and `bin/t`), for people without access.
+- **K10 v1 [partial]** Database knowledge store: what an agent learned about one database, kept
+  in the project, loaded on demand, so the next session does not rediscover it. Built: notes
+  (structure, what to read first) and meanings (confirmed). Missing:
+  - findings an agent records as it works (`dbmap learn db "payment has duplicate rows: ..."`),
+    dated, shown with the notes, so traps like duplicate rows in a payments table stay known;
+  - naming patterns of external schemas (`dt_` date, `ds_` description, `cd_` code; Protheus
+    field prefixes), used by `find` and the hints to map a concept to columns;
+  - each entry says how it was confirmed and when, and anything that matters is still read
+    live: knowledge points the way, it never answers instead of the database.
+- **K11 v1 [missing]** A map of an area in one call (q.ts `map`): each table of a schema on one
+  line with rows, size, indexes and what it is; a table with what points at it and what it
+  points at; `--sample` 3 rows of each.
+
+## 7. Saved queries
+
+- **Q1 v1 [missing]** Named queries in the project (`queries = "queries"`): `dbmap NAME k=v` runs
+  `queries/NAME.sql` with psql-style `:'name'` parameters; the leading comment is its help and
+  may declare `title`, `default` parameters and `timeout` (as the old q tools' `queries/`
+  folders); `dbmap queries` lists them. A name that is a command or
+  SQL keyword never shadows it.
+- **Q2 v2 [missing]** `flags`: saved checks that point at what looks wrong, each with the number
+  that tripped it (the TypeScript q's `flags`); merges with H4.
+
+## 8. Waiting, polling and comparing (no `sleep` loops)
+
+- **W1 v1 [done]** `wait`: rerun a query until `--until "OP VALUE"`, `--change` or `--stable N`,
+  every `--every` (5 s), bounded by `--timeout` (90 s, under an agent tool call's own 2 min),
+  printing only changes.
+- **W2 v1 [done]** `--errors N`: route failures in a row retried before giving up.
+- **W3 v1 [done]** `delta`: run twice `--after 30s`, per row the change and the rate per second,
+  still rows counted.
+- **W4 v2 [missing]** Without polling where the engine allows: Postgres `LISTEN` on a channel.
+- **W5 v2 [missing]** `--expect "count = 0"` on any query, failing the item when not met (scripts
+  that check a migration or an import).
+
+## 9. Migrations
+
+- **M1 v1 [done]** `mig`: versions applied on the env against the project's files: count and
+  newest, files not applied, applied with no file.
+- **M2 v1 [done]** Warns when the migrations checkout is behind its upstream (as of the last fetch).
+- **M3 v2 [missing]** Read a migration against the database's current state: what it touches, what
+  already exists, whether it would apply.
+- **M4 later [missing]** Squash: one migration equivalent to many, from the live schema.
+
+## 10. Performance and health (first glance, deterministic)
+
+- **H1 v1 [partial]** `plan`: estimated, analyzed (`-a`), summary (`-s`: time, rows, buffers, hot
+  nodes, warnings for seq scans that filter most rows, 10x misestimates, spills to disk, stale
+  visibility map, no partition pruning), `--full` raw. Analyzing a write runs it rolled back.
+  Missing: generic plans for `$1` parameters, `-o` to write a big plan to a file, `stmt QUERYID`
+  (a pg_stat_statements entry with its generic plan), plans as a role/tenant (P9 presets).
+- **H2 v1 [missing]** `bench "A" "B" -r 5`: interleaved runs, median/min/max server time,
+  buffers, and whether the variants return the same rows.
+- **H3 v1 [missing]** `stats TABLE`: size, rows, seq vs index scans, dead rows, vacuum and analyze,
+  each index's size and scans summed over partitions; a function's calls and times.
+- **H4 v1 [missing]** `health [area]`: deterministic checks, each a query plus a rule, giving
+  findings with severity, the number that tripped it and the next command; each says what it
+  cannot know (growth tomorrow, counters since reset). The list: [docs/health.md](docs/health.md).
+- **H5 v1 [partial]** Statement analysis from pg_stat_statements (total, mean, max, calls, rows per
+  call, I/O, temp, WAL), now and over a window. `delta` covers windows by hand; missing: a
+  built-in `top` with the right columns and snapshots kept between calls.
+- **H6 v2 [missing]** Host and backup checks over ssh: pgBackRest, WAL archive lag, disk, memory,
+  container limits, the Postgres log by message (what the old tools' host, backup and log
+  scripts did).
+- **H7 later [missing]** Trends: keep check results to compare over time (growth, bloat drift).
+- **H8 later [missing]** A web console like the TypeScript q's (checks side by side across
+  envs, charts), if agents and people still want it once `health` exists.
+
+## 11. History and measurement
+
+- **B1 v1 [done]** Every item appends to `~/.local/state/dbmap/history.jsonl`: time, agent session,
+  project, target, command, SQL, ok/error kind, rows, output chars, duration, items in the call,
+  whether stdout was a terminal. Never secrets.
+- **B2 v1 [done]** `dbmap h` lists this session's recent entries; `h failed`, `h slow`, `h TEXT`.
+- **B3 later [missing]** Benchmark of the tool: calls per task, retries after errors, piped calls,
+  chars per call, rewrites that saved a call, compared across versions, from history plus
+  Claude Code transcripts (an agent's `| head` cannot be seen from inside: the tool's stdout is
+  a pipe either way). The scripts of the first analysis are described in docs/background.md.
+
+## 12. Non-functional
+
+- **N1 [done]** Starts in under 10 ms; lookups verify the cache with one cheap query.
+- **N2 [done]** One stripped binary (~20 MB: PostgreSQL's parser and pure Go SQLite inside), no
+  runtime, no per-project dependencies; `make install` links it into `~/.local/bin`.
+- **N3 [partial]** Readable code: small packages, one job each, no dead code, comments say why.
+  Tests for config, catalog, engine, the Postgres parser, route (the block, alert mode and
+  answers, checks) and the CLI (on SQLite). Missing: tests for render and the SQLite engine, and
+  an integration test against a disposable Postgres.
+- **N4 [done]** Exit codes: 1 an item failed, 2 the call or config is wrong, 3 a route is down.
+- **N5 [done]** Privacy: the repo is public, so real projects, companies, VPNs, hosts, paths,
+  configs, schemas, credentials and data never go in code, tests, docs, commit messages or
+  release notes. Real context lives in the gitignored `private/` folder; `make leaks` (part of
+  `make check`) refuses the patterns in `private/leaks.txt` in every file and commit message.
+- **N6 [done]** Concurrent sessions: shared files written atomically or appended under a lock;
+  introspection of a target runs once under a lock while others wait and reuse it;
+  per-session state keyed by the session.
+- **N7 [done]** Dependencies at their latest release (`make deps` lists newer ones).
+- **N8 [partial]** SQL is understood by the engine's own parser, never by regexes: Postgres
+  through libpg_query (done); name resolution through the server's catalog; SQL Server through
+  the server (`SET PARSEONLY`, `sys.dm_exec_describe_first_result_set`, `SHOWPLAN_XML`) or
+  Microsoft's ScriptDom (missing, with E6). Text heuristics only route command-line words and
+  serve engines without a parser, and never decide safety, which the database enforces.
+- **N9 v1 [missing]** End-to-end runs with real models (a small one on low effort too, A12)
+  against the owner's own databases: tasks, calls per task, failures, piping, measured per
+  version (B3). They live in `private/e2e`, never in the public repo; public tests build their
+  own scratch SQLite (and, with N3, a disposable Postgres) from the fictional schema of N10.
+- **N10 [done]** Public examples mean something without being anyone's: a fictional shop
+  (`crm.customer`, `sales.invoice`, `sales.invoice_line`, `sales.payment`), companies like Ana
+  Co and Bruno Ltd, hosts like `dev-vm` and `erp.example`, NetBird profiles like `acme`, paths
+  like `~/work/acme`. README, help, docs and tests use only these.

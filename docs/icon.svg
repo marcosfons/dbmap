@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- dbmap icon: a glowing map pin whose route ends in a database.
+       Same language as wagrep's and drake's icons: near-black squircle body, one glowing
+       gradient mark, quiet grey outlines. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26262b"/>
+      <stop offset="1" stop-color="#0b0b0d"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9fdcff"/>
+      <stop offset="0.55" stop-color="#3a9bff"/>
+      <stop offset="1" stop-color="#1f5fd6"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#body)" filter="url(#shadow)"/>
+  <rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="url(#rim)" stroke-width="6"/>
+
+  <!-- the database: a grey cylinder with one band -->
+  <g fill="none" stroke="#5f5f66" stroke-width="30" stroke-linejoin="round">
+    <ellipse cx="610" cy="530" rx="190" ry="62"/>
+    <path d="M420 530 V740 A190 62 0 0 0 800 740 V530"/>
+  </g>
+  <path d="M420 636 A190 62 0 0 0 800 636" fill="none" stroke="#3d3d43" stroke-width="30"/>
+
+  <!-- the route from the pin to the database -->
+  <path d="M352 600 C352 690 470 700 560 640" fill="none" stroke="url(#mark)" stroke-width="22"
+        stroke-linecap="round" stroke-dasharray="2 44" opacity="0.9"/>
+
+  <!-- glow behind the pin -->
+  <g filter="url(#glow)" opacity="0.6">
+    <path d="M352 560 C290 486 230 420 230 344 A122 122 0 1 1 474 344 C474 420 414 486 352 560 Z" fill="#3a9bff"/>
+  </g>
+
+  <!-- the pin -->
+  <path d="M352 560 C290 486 230 420 230 344 A122 122 0 1 1 474 344 C474 420 414 486 352 560 Z"
+        fill="url(#mark)"/>
+  <circle cx="352" cy="340" r="46" fill="#0f1116"/>
+  <path d="M268 300 A96 96 0 0 1 340 238" fill="none" stroke="#ffffff" stroke-opacity="0.5"
+        stroke-width="16" stroke-linecap="round"/>
+</svg>

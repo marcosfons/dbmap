@@ -1,0 +1,4 @@
+/dbmap
+*.test
+.DS_Store
+/private/
