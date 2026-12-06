@@ -139,3 +139,40 @@ func TestFindByScope(t *testing.T) {
 		t.Errorf("two projects with the same scope must be ambiguous, got %v", err)
 	}
 }
+
+func TestPresetResolves(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, FileName), `[db.shop]
+engine = "postgres"
+[db.shop.env.dev]
+host = "dev-vm"
+[db.shop.env.dev.users.app]
+user = "shop_app"
+[db.shop.as.tenant]
+user = "app"
+role = "shop_api"
+params = ["org", "person"]
+set = { "app.org" = ":org", "app.person" = ":person", "app.channel" = "web" }
+`)
+	p, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := p.DBs["shop"].Resolve("tenant=11,22")
+	if err != nil || a.Role != "shop_api" || a.User != "app" || a.Settings["app.org"] != "11" || a.Settings["app.person"] != "22" || a.Settings["app.channel"] != "web" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if a, _ := p.DBs["shop"].Resolve("tenant=11"); a.Settings["app.person"] != "" || len(a.Settings) != 2 {
+		t.Fatalf("a param left out is not set: %+v", a.Settings)
+	}
+	if _, err := p.DBs["shop"].Resolve("tenant=1,2,3"); err == nil || !strings.Contains(err.Error(), "TENANT") && !strings.Contains(err.Error(), "ORG,PERSON") {
+		t.Fatalf("too many values: %v", err)
+	}
+	if _, err := p.DBs["shop"].Resolve("admin"); err == nil || !strings.Contains(err.Error(), "tenant") {
+		t.Fatalf("unknown preset names the known ones: %v", err)
+	}
+	write(t, filepath.Join(dir, FileName), "[db.a]\nengine = \"sqlite\"\n[db.a.env.x]\npath = \"a\"\n[db.a.as.t]\nset = { \"x.y\" = \":org\" }\n")
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), ":org") {
+		t.Fatalf("a setting from an undeclared param: %v", err)
+	}
+}

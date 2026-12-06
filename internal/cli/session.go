@@ -51,10 +51,27 @@ func (s *session) close() {
 	}
 }
 
+// target resolves an item's database, env and login; --as may pick the login, and -d another
+// database on the same server.
 func (s *session) target(it item) (*config.Target, error) {
 	t, err := s.p.Target(it.db, it.env, it.user)
-	if err != nil || it.o.database == "" {
-		return t, err
+	if err != nil {
+		return nil, err
+	}
+	if it.o.as != "" {
+		a, err := s.p.DBs[t.DB].Resolve(it.o.as)
+		if err != nil {
+			return nil, err
+		}
+		if a.User != "" && it.user == "" {
+			if t, err = s.p.Target(t.DB, t.Env, a.User); err != nil {
+				return nil, fmt.Errorf("--as %s: %w", a.Name, err)
+			}
+		}
+		t.Acting = a
+	}
+	if it.o.database == "" {
+		return t, nil
 	}
 	return t.InDatabase(it.o.database)
 }

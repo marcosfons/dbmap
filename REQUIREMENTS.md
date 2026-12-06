@@ -96,10 +96,11 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - **P7 v1 [improve]** No password, token or DSN in output, errors, logs or history. Improve: audit
   the messages ssh, psql and drivers return (only pgx's config error is scrubbed today).
 - **P8 v1 [done]** `access = "read" | "write"` per env and user; `prod = true` marked in output.
-- **P9 v1 [partial]** Many users per env (`[db.X.env.prod.users.admin]`, `-u admin`), `--role`
-  (`SET LOCAL ROLE`) and `--set name=value` session settings. Missing: named presets per
-  database so RLS testing is one word (the TypeScript q's `--org UUID --as PRINCIPAL` = the
-  app's role plus its tenant and principal settings).
+- **P9 v1 [done]** Many logins per env (`[db.X.env.prod.users.admin]`, `-u admin`), `--role`
+  (`SET LOCAL ROLE`; SQL Server `EXECUTE AS USER`), `--set name=value` session settings, and
+  presets per database (`[db.X.as.NAME]`: a login, a role, settings filled from params), so
+  what a tenant sees is one word: `--as tenant=ORG[,PERSON]`; `where` lists them. Tried on a
+  real RLS database (the app role sees one organization of 18).
 - **P12 v1 [done]** `port` takes a number or `${VAR}` from an env file, like every other key.
 - **P10 v1 [partial]** `dbmap where` prints project, databases, envs, routes, access. Missing:
   `dbmap config check` (validate every env, its env files and variables, without connecting).

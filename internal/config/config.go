@@ -44,15 +44,71 @@ type Check struct {
 
 // DB is one logical database and its environments.
 type DB struct {
-	Engine          string          `toml:"engine"`
-	DefaultEnv      string          `toml:"default_env"`
-	EnvFile         []string        `toml:"env_file"`
-	Notes           string          `toml:"notes"`
-	Migrations      string          `toml:"migrations"`
-	MigrationsTable string          `toml:"migrations_table"`
-	MigrationsCol   string          `toml:"migrations_column"`
-	NoDDL           bool            `toml:"no_ddl"`
-	Envs            map[string]*Env `toml:"env"`
+	Engine          string             `toml:"engine"`
+	DefaultEnv      string             `toml:"default_env"`
+	EnvFile         []string           `toml:"env_file"`
+	Notes           string             `toml:"notes"`
+	Migrations      string             `toml:"migrations"`
+	MigrationsTable string             `toml:"migrations_table"`
+	MigrationsCol   string             `toml:"migrations_column"`
+	NoDDL           bool               `toml:"no_ddl"`
+	Envs            map[string]*Env    `toml:"env"`
+	As              map[string]*Preset `toml:"as"`
+}
+
+// Preset is a named way to act on a database: a login, a role and session settings, so what a
+// tenant or an app role sees is one word (--as tenant=ORG). A setting whose value is ":name"
+// takes the call's value for that param, in the order of params; one left out is not set.
+type Preset struct {
+	About  string            `toml:"about"`
+	User   string            `toml:"user"`
+	Role   string            `toml:"role"`
+	Params []string          `toml:"params"`
+	Set    map[string]string `toml:"set"`
+}
+
+// Acting is a preset resolved with the call's values.
+type Acting struct {
+	Name, User, Role string
+	Settings         map[string]string
+}
+
+// Resolve reads --as NAME[=V1,V2]: the preset of db NAME with its params filled in order.
+func (d *DB) Resolve(spec string) (*Acting, error) {
+	name, vals, _ := strings.Cut(spec, "=")
+	p := d.As[name]
+	if p == nil {
+		names := make([]string, 0, len(d.As))
+		for n := range d.As {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		if len(names) == 0 {
+			return nil, fmt.Errorf("--as %s: this database has no presets ([db.NAME.as.%s] in dbmap.toml)", name, name)
+		}
+		return nil, fmt.Errorf("--as %s: no such preset (%s)", name, strings.Join(names, ", "))
+	}
+	given := map[string]string{}
+	if vals != "" {
+		parts := strings.Split(vals, ",")
+		if len(parts) > len(p.Params) {
+			return nil, fmt.Errorf("--as %s takes %d value(s): %s=%s", name, len(p.Params), name, strings.ToUpper(strings.Join(p.Params, ",")))
+		}
+		for i, v := range parts {
+			given[p.Params[i]] = strings.TrimSpace(v)
+		}
+	}
+	a := &Acting{Name: name, User: p.User, Role: p.Role, Settings: map[string]string{}}
+	for k, v := range p.Set {
+		if param, ok := strings.CutPrefix(v, ":"); ok {
+			if given[param] == "" {
+				continue
+			}
+			v = given[param]
+		}
+		a.Settings[k] = v
+	}
+	return a, nil
 }
 
 // Env is where and how one environment of a database is reached.
@@ -166,6 +222,13 @@ func (p *Project) validate() error {
 				}
 			}
 		}
+		for pn, pr := range db.As {
+			for k, v := range pr.Set {
+				if param, ok := strings.CutPrefix(v, ":"); ok && !contains(pr.Params, param) {
+					return fmt.Errorf("%s: db.%s.as.%s sets %s from :%s, which is not one of its params %v", p.file(), name, pn, k, param, pr.Params)
+				}
+			}
+		}
 	}
 	if p.DefaultDB == "" && len(p.DBs) == 1 {
 		for name := range p.DBs {
@@ -176,6 +239,15 @@ func (p *Project) validate() error {
 		return fmt.Errorf("%s: default_db %q is not declared", p.file(), p.DefaultDB)
 	}
 	return nil
+}
+
+func contains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
 }
 
 func validAlert(a string) bool { return a == "" || a == "dialog" || a == "notify" || a == "off" }
@@ -257,6 +329,7 @@ type Target struct {
 	Alert                  string        // how a blocked route reaches the person: dialog, notify, off
 	AlertTimeout           time.Duration // how long a dialog waits for them
 	Sub                    string        // the database picked for this call with -d, when not the env's
+	Acting                 *Acting       // the preset this call acts as (--as), if any
 }
 
 // ID names a target in output and cache paths: db.env, the database picked with -d after a
@@ -268,6 +341,9 @@ func (t *Target) ID() string {
 	}
 	if t.User != "" {
 		id += "@" + t.User
+	}
+	if t.Acting != nil {
+		id += " as " + t.Acting.Name
 	}
 	return id
 }

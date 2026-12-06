@@ -32,7 +32,8 @@ Many things in one call (one connection, run side by side, printed in order unde
 Flags: -x expanded  -j JSON  -c CSV  -t TSV (machine formats: all rows, notes on stderr)
   -n N rows (0 all)  -w N cell width (0 never cut)  --timeout 5m  -u USER  --role R
   -d DB another database on the same server (SQL Server instances hold many)
-  --set app.tenant=ID (session setting, for RLS)  --comments whole comments  --offline cache only
+  --set app.tenant=ID (session setting, for RLS)  --as NAME[=V,...] a preset: login, role, settings
+  --comments whole comments  --offline cache only
   --write commit a write (env with access = write, never prod)  --ddl  --all-rows  -P project
 
 A wrong name is fixed when only one fix exists: the query reruns and says "-- ran with a → b".
@@ -75,6 +76,8 @@ var helpTopics = map[string]string{
   [db.erp.env.dev] host, port, user, password, database | path (sqlite)
     ssh = ["jump", "vm"] tunnel through hops | exec = "docker compose exec -T postgres psql ..."
     needs = ["netbird"], access = "read" | "write", prod = true, timeout = "60s"
+  [db.erp.env.dev.users.NAME] another login (-u NAME)
+  [db.erp.as.NAME] user, role, params = ["org"], set = { "app.org" = ":org" }   --as NAME=V
   [check.NAME] cmd = "...", ok = "regex", why = "...", fix = "...", run = "..."   for needs
   alert = "dialog" | "notify" | "off", alert_timeout = "60s"   a dead route asks the person
   Project lookup: -P, then the nearest dbmap.toml above, then the deepest registered scope.
@@ -118,7 +121,8 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
 - Batch: one call per question. ` + "`dbmap c a.x b.y \"SELECT ...; SELECT ...\" prod mig`" + ` or a script:
   ` + "`dbmap <<'Q'`" + ` with one command per line and SQL until ";".
 - Envs: a word before the item (` + "`dbmap prod \"SELECT ...\"`" + `); another database: ` + "`@name`" + `.
-  ` + "`dbmap where`" + ` shows databases, envs, routes and which are read only or production.
+  ` + "`dbmap where`" + ` shows databases, envs, routes, logins, presets (` + "`--as NAME=V`" + `: login, role and
+  settings, e.g. what one tenant sees) and which are read only or production.
 - Look up: ` + "`dbmap c TABLE [col...]`" + ` columns (→ marks foreign keys: ask for every table you need
   in one call), ` + "`dbmap t TABLE`" + ` whole table, ` + "`dbmap find PATTERN`" + `, ` + "`dbmap fn NAME -g PATTERN`" + `.
 - Waiting: ` + "`dbmap wait \"SELECT ...\" --until \">= 10\"`" + ` (or --change, --stable 3; --timeout 90s),

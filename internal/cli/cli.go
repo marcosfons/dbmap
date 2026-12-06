@@ -53,6 +53,7 @@ type opts struct {
 	errors              int
 	project, user       string
 	database            string // -d: another database on the same server
+	as                  string // --as NAME[=V,...]: a preset of login, role and settings
 }
 
 func defaults() opts {
@@ -164,6 +165,8 @@ func flag(o *opts, args []string, i int) (int, error) {
 		return str(&o.user)
 	case "-d":
 		return str(&o.database)
+	case "--as":
+		return str(&o.as)
 	case "--set":
 		v, err := val()
 		if err != nil {
@@ -416,7 +419,7 @@ func (s *session) label(it item) string {
 		what = it.args[0]
 	}
 	prefix := ""
-	if dbCommands[it.cmd] && (it.env != "" || it.db != "" || it.o.database != "") {
+	if dbCommands[it.cmd] && (it.env != "" || it.db != "" || it.o.database != "" || it.o.as != "") {
 		t, err := s.target(it)
 		if err == nil {
 			prefix = t.ID() + ": "

@@ -54,6 +54,13 @@ user = "${ERP_ADMIN_USER}"
 password = "${ERP_ADMIN_PASSWORD}"
 access = "write"
 
+[db.erp.as.tenant]               # a preset: dbmap --as tenant=ORG[,PERSON] "SELECT ..."
+about = "what the api sees for one organization"
+user = "admin"                   # optional: a login of the env (users.NAME)
+role = "erp_api"                 # SET LOCAL ROLE (SQL Server: EXECUTE AS USER)
+params = ["org", "person"]       # the values after = fill these, in order; one left out is not set
+set = { "app.org" = ":org", "app.person" = ":person" }   # session settings; ":name" takes a param
+
 [db.erp.env.prod]
 host = "${ERP_PROD_HOST}"
 ssh = ["erp-prod"]

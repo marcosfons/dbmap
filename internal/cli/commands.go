@@ -398,6 +398,37 @@ func (s *session) where(w io.Writer) error {
 			}
 			fmt.Fprintf(w, "  %s: %s\n", en, strings.Join(parts, ", "))
 		}
+		names := make([]string, 0, len(d.As))
+		for n := range d.As {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			pr := d.As[n]
+			call := n
+			if len(pr.Params) > 0 {
+				call += "=" + strings.ToUpper(strings.Join(pr.Params, ","))
+			}
+			var what []string
+			if pr.User != "" {
+				what = append(what, "user "+pr.User)
+			}
+			if pr.Role != "" {
+				what = append(what, "role "+pr.Role)
+			}
+			if len(pr.Set) > 0 {
+				keys := make([]string, 0, len(pr.Set))
+				for k := range pr.Set {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
+				what = append(what, "sets "+strings.Join(keys, ", "))
+			}
+			if pr.About != "" {
+				what = append([]string{pr.About}, what...)
+			}
+			fmt.Fprintf(w, "  --as %s: %s\n", call, strings.Join(what, "; "))
+		}
 	}
 	return nil
 }

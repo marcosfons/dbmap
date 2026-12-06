@@ -29,6 +29,18 @@ func renderOpts(o opts) render.Opts {
 // query builds the engine query of an item: rows fetched and value width as the output needs.
 func (s *session) query(it item, t *config.Target, sql string) engine.Query {
 	q := engine.Query{SQL: sql, Limit: it.o.rows, Role: it.o.role, Settings: it.o.settings, Timeout: it.o.timeout}
+	if a := t.Acting; a != nil { // the preset's role and settings; --role and --set win
+		if q.Role == "" {
+			q.Role = a.Role
+		}
+		q.Settings = make(map[string]string, len(a.Settings)+len(it.o.settings))
+		for k, v := range a.Settings {
+			q.Settings[k] = v
+		}
+		for k, v := range it.o.settings {
+			q.Settings[k] = v
+		}
+	}
 	machine := renderOpts(it.o).Machine()
 	switch {
 	case machine && !it.o.rowsSet:

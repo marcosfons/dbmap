@@ -136,6 +136,8 @@ is found from parent and cousin folders: [docs/config.md](docs/config.md).
 |---|---|
 | `dbmap "SELECT ..."` | read on the default env (never production) |
 | `dbmap prod "SELECT ..."` | an env word picks the env; `@db` or `db.env` another database |
+| `dbmap -d archive "SELECT ..."` | another database on the same server (SQL Server instances hold many) |
+| `dbmap --as tenant=ORG "SELECT ..."` | as a preset: a login, a role and session settings (RLS) |
 | `dbmap c sales.invoice paid_at` | columns, only those named after the table; `→` marks foreign keys |
 | `dbmap t sales.invoice` / `dbmap t sales` | a table whole / a schema's tables |
 | `dbmap find customer` | tables and columns named like it |
