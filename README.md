@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/marcosfons/dbmap/releases/latest"><img src="https://img.shields.io/badge/release-v0.1.0-2f81f7" alt="Release v0.1.0"></a>
-  <img src="https://img.shields.io/badge/engines-Postgres%20%7C%20SQLite-336791" alt="Postgres and SQLite">
+  <img src="https://img.shields.io/badge/engines-Postgres%20%7C%20SQL%20Server%20%7C%20SQLite-336791" alt="Postgres, SQL Server and SQLite">
   <img src="https://img.shields.io/badge/go-1.27%2B%2C%20one%20binary-00add8" alt="Go 1.27+, one binary">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-97ca00" alt="MIT license"></a>
 </p>
@@ -171,7 +171,7 @@ ask you when the route is down. With it, agents rarely need the help.
 
 ```
 dbmap.toml --> target (db, env, user) --> route: direct | ssh tunnel | psql over ssh
-          --> engine: Postgres (pgx | psql) | SQLite --> READ ONLY transaction, cursor, rollback
+          --> engine: Postgres (pgx | psql) | SQL Server | SQLite --> read-only transaction, row cap, rollback
           --> catalog cache (~/.cache/dbmap, fingerprint-checked) --> hints and fixes
 ```
 
@@ -184,7 +184,7 @@ while the others wait for it. The reasons behind these choices: [docs/background
 
 ## Not yet
 
-SQL Server and the TOTVS Protheus dictionary, health checks (`health`, `stats`, `bench`), saved queries,
+The TOTVS Protheus dictionary, health checks (`health`, `stats`, `bench`), saved queries,
 a knowledge store for what agents learn about a database, and schema snapshots as a second
 source. [REQUIREMENTS.md](REQUIREMENTS.md) tracks every requirement as done, partial, to
 improve or missing; [docs/health.md](docs/health.md) lists the planned checks.

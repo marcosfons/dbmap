@@ -27,7 +27,7 @@ fix = "connect the Office VPN"   # what the person runs or does
 run = "scutil --nc start 'Office'"   # optional: offered as "Run fix" in the alert
 
 [db.erp]
-engine = "postgres"              # postgres, sqlite (sqlserver and mysql come later)
+engine = "postgres"              # postgres, sqlserver, sqlite (mysql comes later)
 default_env = "dev"              # default: dev, then local, then any non-production env
 env_file = ["~/secrets/erp.env"] # adds to the project's env files
 notes = "notes/erp.md"           # printed (its first part) the first time a session touches erp
@@ -71,6 +71,18 @@ path = "data/app.db"
 | SSH tunnel through hops | `ssh = ["hop1", "hop2"]` plus `host`/`port` as seen from the last hop |
 | A client run by a command (no port open) | `exec = "docker compose exec -T postgres psql -U postgres -d app"`, with `ssh` to run it on a host or `dir` to run it locally |
 | SQLite file | `path` |
+
+`port` takes a number or `"${VAR}"`. `-d NAME` runs a call on another database of the same
+server (SQL Server keeps many in one instance; a Postgres server too), with its own catalog.
+
+**SQL Server** (`engine = "sqlserver"`) is reached by host and port, with `ssh` hops for a
+tunnel. `params` go to the driver: `encrypt = "false" | "true" | "strict"`, and, for a server
+whose certificate is self-signed, `TrustServerCertificate = "true"` (it turns off the check of
+the server's identity; dbmap names it when the handshake fails). It has no read-only
+transaction: a read runs in its own session inside a transaction that is always rolled back,
+with `SET LOCK_TIMEOUT 2000` and the server stopping at the row limit, so give it a login that
+can only read. `plan` needs the SHOWPLAN permission in the database (`plan -a` runs the
+statement, rolled back). `--role` is `EXECUTE AS USER`, `--set k=v` is `sp_set_session_context`.
 
 Tunnels and exec share one ssh master connection per hop chain (sockets in `/tmp/dbmap-UID`),
 kept for 30 minutes, so only the first call pays for the handshake.

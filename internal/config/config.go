@@ -142,7 +142,7 @@ func (p *Project) validate() error {
 	}
 	for name, db := range p.DBs {
 		if db.Engine == "" {
-			return fmt.Errorf("%s: db.%s has no engine (postgres, sqlite)", p.file(), name)
+			return fmt.Errorf("%s: db.%s has no engine (postgres, sqlserver, sqlite)", p.file(), name)
 		}
 		if len(db.Envs) == 0 {
 			return fmt.Errorf("%s: db.%s has no [db.%s.env.NAME]", p.file(), name, name)
@@ -256,15 +256,34 @@ type Target struct {
 	Timeout                time.Duration
 	Alert                  string        // how a blocked route reaches the person: dialog, notify, off
 	AlertTimeout           time.Duration // how long a dialog waits for them
+	Sub                    string        // the database picked for this call with -d, when not the env's
 }
 
-// ID names a target in output and cache paths: db.env, plus the user when not the default.
+// ID names a target in output and cache paths: db.env, the database picked with -d after a
+// slash, and the user when not the default.
 func (t *Target) ID() string {
 	id := t.DB + "." + t.Env
+	if t.Sub != "" {
+		id += "/" + t.Sub
+	}
 	if t.User != "" {
 		id += "@" + t.User
 	}
 	return id
+}
+
+// InDatabase is t on another database of the same server (-d): SQL Server holds many in one
+// instance, a Postgres server many too. A client run by a command names its own database.
+func (t *Target) InDatabase(name string) (*Target, error) {
+	if t.Exec != "" {
+		return nil, fmt.Errorf("-d %s: %s runs a command that names its own database; add an env for it", name, t.ID())
+	}
+	if t.Conn.Path != "" {
+		return nil, fmt.Errorf("-d %s: %s is a file, it holds one database", name, t.ID())
+	}
+	c := *t
+	c.Conn.Database, c.Sub = name, name
+	return &c, nil
 }
 
 // Target resolves db/env/user into a Target. Empty db or env mean the defaults.

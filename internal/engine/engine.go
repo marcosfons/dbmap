@@ -156,6 +156,7 @@ const (
 	KindNoDB                // the database does not exist
 	KindTimeout             // statement or lock timeout
 	KindDenied              // permission denied on an object
+	KindSetup               // the connection settings do not fit the server (TLS, driver options); Hint says the fix
 )
 
 // Error is a failure with its kind and, for statement errors, the engine's code and position.

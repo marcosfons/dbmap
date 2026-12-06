@@ -25,11 +25,12 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - Built: projects and discovery, config and secrets, routes (tunnel, exec, NetBird and custom
   checks, diagnosis), Postgres (pgx, psql over ssh, libpg_query) and SQLite, safe reads,
   batches and scripts, self-healing names and hints, lookups, plans, writes and `try`, `wait`,
-  `delta`, migrations, notes, meanings, history, help.
+  `delta`, migrations, notes, meanings, history, help; SQL Server (E6, reads, lookups and
+  plans on a real instance).
 - The person is alerted on their desktop when a route is down and can Retry, Run fix or Stop
   with a message while the agent's call waits (R11); public examples are a fictional shop and a
   leak check keeps private names out of the repo (N5, N10).
-- Biggest gaps for v1: SQL Server (E6) and the Protheus dictionary (K8), health checks (H4) with
+- Biggest gaps for v1: the Protheus dictionary (K8), health checks (H4) with
   `stats` (H3) and `bench` (H2), the database knowledge store (K10), saved queries (Q1), schema
   snapshots (K7), end-to-end runs with real models (N9).
 - Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7); no integration test against a real Postgres (N3).
@@ -152,21 +153,29 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   `Fingerprint`), optional abilities by interface (`Planner`, `Routines`); a missing one says
   `plan: not supported on sqlite`.
 - **E2 v1 [done]** Engine-specific features are expected; they share flags and output, not semantics.
-- **E3** Priority: Postgres **v1 [done]**, SQLite **v1 [done]**, SQL Server **v1 [missing]**
+- **E3** Priority: Postgres **v1 [done]**, SQLite **v1 [done]**, SQL Server **v1 [partial]**
   (E6), MySQL **later [missing]**.
 - **E4 v1 [partial]** Postgres: pgx for TCP, psql for exec routes. Missing: psql meta commands
   (`\set`, `\gset`) in `try` scripts on the psql route (q.ts supported them); the psql route
   cannot tell NULL from '' in utility results (SHOW).
 - **E5 v1 [done]** SQLite opened read-only (`mode=ro`, `query_only`) unless the env allows writes.
-- **E6 v1 [missing]** SQL Server: `go-mssqldb`; one instance holds many databases, so the
-  database is part of the target (`-d DB`, `db.schema.table` names, a default database per env);
-  reads in a transaction that is rolled back with `SET LOCK_TIMEOUT` and a query timeout (SQL
-  Server has no READ ONLY transaction: the login's rights are the real guard, plus refusal of
-  writes before sending); encrypt/trust settings per env (`MSSQL_ENCRYPT`); errors with their
-  number and line; catalog per database, loaded lazily (K4); plans from `SET SHOWPLAN_XML ON`
-  (estimated) and `STATISTICS XML` (actual), summarized like Postgres plans; health from DMVs
-  (what the Python q's health, lock, plan, profile and benchmark scripts do, see
-  docs/background.md); SQL understood through the server (N8).
+- **E6 v1 [partial]** SQL Server through `go-mssqldb`. Done and tried on a real 2019 instance
+  (23 databases, read-only login): reads in their own session, in a transaction always rolled
+  back, `SET LOCK_TIMEOUT 2000`, the server stopping at the row limit (`SET ROWCOUNT`), the
+  env's timeout; `-d DB` picks a database per call with its own catalog and connection;
+  values printed plainly (decimals, uniqueidentifiers, dates without zero parts, binary by
+  size); errors with their number, line when it says something, and the same hints as the
+  other engines (tables named like it, did you mean, the columns of what it names); `params`
+  for encrypt and trust, a TLS failure reported as a block naming the setting; catalog from
+  `sys.*` (rows, size, comments, keys, indexes with INCLUDE and filters, checks); `fn` from
+  `OBJECT_DEFINITION`; `plan` estimated (`SHOWPLAN_XML`) and actual (`-a`, `STATISTICS XML`,
+  rolled back) with self cost, misestimates, warnings and the server's missing indexes;
+  `--role` as `EXECUTE AS USER`, `--set` as `sp_set_session_context`. Missing: writes and `try`
+  tried on a scratch SQL Server (never on a real one); `db.schema.table` names in lookups (`-d`
+  only); health from DMVs (H4: what the old Python tools' health, lock, profile and benchmark
+  scripts did); `sqlcmd` over ssh as an exec route; SQL classified by the server (N8): today
+  statements are split on `;` and classified by their first word, which only shapes messages
+  (the login and the rollback are the guard).
 
 ## 5. Reading safely, writing deliberately
 
@@ -190,9 +199,10 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - **K3 v1 [done]** A stale cache never steers the model: lookups verify the cache by fingerprint
   (cheap) before answering; a name the cache lacks triggers one live refresh; rewrites are
   proven by rerunning; cached answers when the database is down say their age; `--offline`.
-- **K4 v1 [partial]** Refresh only when the fingerprint changed. Missing: per database and per
-  schema refresh for big instances (a SQL Server with many databases, schemas and tables), so one
-  lookup does not introspect everything.
+- **K4 v1 [partial]** Refresh only when the fingerprint changed; one catalog per database of an
+  instance (`-d`), read only when a call needs it. Missing: per schema or per table reads for
+  huge databases: an ERP database with ~10k tables takes ~60 s and 23 MB on its first lookup
+  (later ones read the cache in under 0.1 s).
 - **K5 v1 [done]** Notes per database (`notes = "notes/tms.md"`): the part before the second
   heading prints the first time an agent session touches that database; `dbmap notes [db]`
   prints it whole. Improve later: shown only when a session id is known (Claude Code's).

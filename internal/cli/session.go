@@ -52,7 +52,11 @@ func (s *session) close() {
 }
 
 func (s *session) target(it item) (*config.Target, error) {
-	return s.p.Target(it.db, it.env, it.user)
+	t, err := s.p.Target(it.db, it.env, it.user)
+	if err != nil || it.o.database == "" {
+		return t, err
+	}
+	return t.InDatabase(it.o.database)
 }
 
 // conn opens the target's connection once per call; items of the same target share it. A
@@ -199,6 +203,10 @@ func loginProblem(t *config.Target, err error) error {
 		return &route.Blocked{Target: t.ID(), What: "the database refused the login", Why: err.Error(), Fix: "check the user and password in the env file the config names for " + t.ID(), Code: "auth"}
 	case engine.KindNoDB:
 		return &route.Blocked{Target: t.ID(), What: "the database does not exist there", Why: err.Error(), Fix: "check database/path for " + t.ID() + " in dbmap.toml", Code: "nodb"}
+	case engine.KindSetup:
+		var e *engine.Error
+		errors.As(err, &e)
+		return &route.Blocked{Target: t.ID(), What: "the connection settings do not fit the server", Why: e.Msg, Fix: e.Hint, Code: "setup"}
 	}
 	return err
 }
@@ -208,6 +216,9 @@ func loginProblem(t *config.Target, err error) error {
 // lock, so concurrent sessions wait for one reader and share its result.
 func (s *session) catalog(ctx context.Context, t *config.Target, verify bool) (*catalog.Catalog, error) {
 	key := t.DB + "." + t.Env
+	if t.Sub != "" {
+		key += "." + t.Sub
+	}
 	s.mu.Lock()
 	if c := s.catalogs[key]; c != nil && (!verify || time.Since(c.Fetched) < time.Minute) {
 		s.mu.Unlock()

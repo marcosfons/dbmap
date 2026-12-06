@@ -52,6 +52,7 @@ type opts struct {
 	every, after        time.Duration
 	errors              int
 	project, user       string
+	database            string // -d: another database on the same server
 }
 
 func defaults() opts {
@@ -161,6 +162,8 @@ func flag(o *opts, args []string, i int) (int, error) {
 		return str(&o.project)
 	case "-u":
 		return str(&o.user)
+	case "-d":
+		return str(&o.database)
 	case "--set":
 		v, err := val()
 		if err != nil {
@@ -413,8 +416,8 @@ func (s *session) label(it item) string {
 		what = it.args[0]
 	}
 	prefix := ""
-	if dbCommands[it.cmd] && (it.env != "" || it.db != "") {
-		t, err := s.p.Target(it.db, it.env, it.user)
+	if dbCommands[it.cmd] && (it.env != "" || it.db != "" || it.o.database != "") {
+		t, err := s.target(it)
 		if err == nil {
 			prefix = t.ID() + ": "
 		}
@@ -455,7 +458,7 @@ func (s *session) runOne(ctx context.Context, it item, r *result) {
 }
 
 func kindName(k engine.Kind) string {
-	return [...]string{"query", "route", "auth", "nodb", "timeout", "denied"}[k]
+	return [...]string{"query", "route", "auth", "nodb", "timeout", "denied", "setup"}[k]
 }
 
 // dbCommands reach a database; the others answer from the project and cache.

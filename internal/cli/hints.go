@@ -16,9 +16,10 @@ import (
 
 // The names a failed statement got wrong, as the server reports them (Postgres, SQLite).
 var (
-	missingTable  = regexp.MustCompile(`relation "([^"]+)" does not exist|no such table: (\S+)`)
-	missingColumn = regexp.MustCompile(`column "?(?:([\w$]+)\.)?([\w$]+)"? does not exist|no such column: (?:([\w$]+)\.)?([\w$]+)`)
-	ambiguous     = regexp.MustCompile(`column reference "([^"]+)" is ambiguous|ambiguous column name: (\S+)`)
+	// Postgres, SQLite and SQL Server word these differently; each alternative has its groups.
+	missingTable  = regexp.MustCompile(`relation "([^"]+)" does not exist|no such table: (\S+)|Invalid object name '([^']+)'`)
+	missingColumn = regexp.MustCompile(`column "?(?:([\w$]+)\.)?([\w$]+)"? does not exist|no such column: (?:([\w$]+)\.)?([\w$]+)|Invalid column name '([^']+)'`)
+	ambiguous     = regexp.MustCompile(`column reference "([^"]+)" is ambiguous|ambiguous column name: (\S+)|Ambiguous column name '([^']+)'`)
 	missingFrom   = regexp.MustCompile(`missing FROM-clause entry for table "([^"]+)"`)
 )
 
@@ -67,7 +68,7 @@ func (s *session) fix(ctx context.Context, t *config.Target, cat *catalog.Catalo
 	}
 	st := sts[0]
 	if m := missingTable.FindStringSubmatch(e.Msg); m != nil && !missingFrom.MatchString(e.Msg) {
-		wrong := firstNonEmpty(m[1], m[2])
+		wrong := firstNonEmpty(m[1], m[2], m[3])
 		ref := findTable(st, wrong)
 		if ref == nil || ref.Start < 0 {
 			return "", ""
@@ -86,7 +87,7 @@ func (s *session) fix(ctx context.Context, t *config.Target, cat *catalog.Catalo
 			fmt.Sprintf("%s → %s (the only table named %s)", wrong, right, ref.Name)
 	}
 	if m := missingColumn.FindStringSubmatch(e.Msg); m != nil {
-		qual, name := firstNonEmpty(m[1], m[3]), firstNonEmpty(m[2], m[4])
+		qual, name := firstNonEmpty(m[1], m[3]), firstNonEmpty(m[2], m[4], m[5])
 		refs := columnRefs(st, qual, name, e.Position)
 		if len(refs) == 0 {
 			return "", ""
@@ -210,7 +211,7 @@ func hintsFor(t *config.Target, cat *catalog.Catalog, sql string, e *engine.Erro
 		named = mentioned(cat, sql)
 	}
 	if m := missingTable.FindStringSubmatch(e.Msg); m != nil && !missingFrom.MatchString(e.Msg) {
-		wrong := firstNonEmpty(m[1], m[2])
+		wrong := firstNonEmpty(m[1], m[2], m[3])
 		var like []string
 		for _, tb := range cat.Like(wrong, 10) {
 			like = append(like, tb.FullName())
@@ -222,7 +223,7 @@ func hintsFor(t *config.Target, cat *catalog.Catalog, sql string, e *engine.Erro
 		}
 	}
 	if m := missingColumn.FindStringSubmatch(e.Msg); m != nil {
-		qual, name := firstNonEmpty(m[1], m[3]), firstNonEmpty(m[2], m[4])
+		qual, name := firstNonEmpty(m[1], m[3]), firstNonEmpty(m[2], m[4], m[5])
 		var near []string
 		inScope := scope(st, cat, qual)
 		if len(st.Tables) == 0 {
@@ -247,7 +248,7 @@ func hintsFor(t *config.Target, cat *catalog.Catalog, sql string, e *engine.Erro
 		}
 	}
 	if m := ambiguous.FindStringSubmatch(e.Msg); m != nil {
-		col := firstNonEmpty(m[1], m[2])
+		col := firstNonEmpty(m[1], m[2], m[3])
 		var opts []string
 		for _, r := range st.Tables {
 			for _, tb := range cat.Lookup(qualified(r)) {

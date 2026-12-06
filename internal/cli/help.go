@@ -31,6 +31,7 @@ Many things in one call (one connection, run side by side, printed in order unde
 
 Flags: -x expanded  -j JSON  -c CSV  -t TSV (machine formats: all rows, notes on stderr)
   -n N rows (0 all)  -w N cell width (0 never cut)  --timeout 5m  -u USER  --role R
+  -d DB another database on the same server (SQL Server instances hold many)
   --set app.tenant=ID (session setting, for RLS)  --comments whole comments  --offline cache only
   --write commit a write (env with access = write, never prod)  --ddl  --all-rows  -P project
 
@@ -70,7 +71,7 @@ var helpTopics = map[string]string{
 	"config": `Configuration: dbmap.toml in the project folder (details: docs/config.md in dbmap's repo)
   name = "acme"                scope = ["~/work/acme"]    (folders whose calls resolve here)
   env_file = [".env"]          secrets as ${VAR}; files read as KEY=VALUE, never as shell
-  [db.erp] engine = "postgres", default_env = "dev", notes = "notes/erp.md"
+  [db.erp] engine = "postgres" | "sqlserver" | "sqlite", default_env = "dev", notes = "notes/erp.md"
   [db.erp.env.dev] host, port, user, password, database | path (sqlite)
     ssh = ["jump", "vm"] tunnel through hops | exec = "docker compose exec -T postgres psql ..."
     needs = ["netbird"], access = "read" | "write", prod = true, timeout = "60s"
