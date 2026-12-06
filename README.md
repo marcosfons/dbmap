@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/marcosfons/dbmap/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.0-2f81f7" alt="Release v0.2.0"></a>
+  <a href="https://github.com/marcosfons/dbmap/releases/latest"><img src="https://img.shields.io/github/v/release/marcosfons/dbmap?color=2f81f7" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/engines-Postgres%20%7C%20SQL%20Server%20%7C%20SQLite-336791" alt="Postgres, SQL Server and SQLite">
   <img src="https://img.shields.io/badge/go-1.27%2B%2C%20one%20binary-00add8" alt="Go 1.27+, one binary">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-97ca00" alt="MIT license"></a>
@@ -93,12 +93,18 @@ columns of sales.invoice: id bigint, customer_id bigint → crm.customer, status
 Needs Go 1.27+ and a C compiler (Xcode command line tools on macOS), for PostgreSQL's parser.
 
 ```sh
-git clone git@github.com:marcosfons/dbmap.git
+go install github.com/marcosfons/dbmap@latest    # into $(go env GOPATH)/bin
+```
+
+Or from a clone, to follow `main`:
+
+```sh
+git clone https://github.com/marcosfons/dbmap.git
 cd dbmap && make install    # builds ./dbmap and links it into ~/.local/bin
 ```
 
-Update with `git pull && make build`; remove with `make uninstall` and
-`rm -rf ~/.cache/dbmap ~/.config/dbmap ~/.local/state/dbmap`.
+Update with `go install` again, or `git pull && make build`. To remove it, delete the binary (or
+`make uninstall`) and `rm -rf ~/.cache/dbmap ~/.config/dbmap ~/.local/state/dbmap`.
 
 ## Set up a project
 
