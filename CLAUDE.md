@@ -17,7 +17,8 @@ replaces, what was measured, design decisions).
 ```sh
 make build            # ./dbmap
 make install          # link it into ~/.local/bin (a later make build updates it in place)
-make check            # gofmt, vet, tests: before every commit
+make check            # gofmt, vet, tests, leaks: before every commit
+make itest            # the whole stack on a throwaway Postgres in Docker: after engine or route changes
 make deps             # direct dependencies with a newer release: keep it empty
 DBMAP_HOME=/tmp/x     # put config, cache and state in a scratch folder while trying things
 ```

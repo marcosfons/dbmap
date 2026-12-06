@@ -33,7 +33,7 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - Biggest gaps for v1: the Protheus dictionary (K8), health checks (H4) with
   `stats` (H3) and `bench` (H2), the database knowledge store (K10), saved queries (Q1), schema
   snapshots (K7), end-to-end runs with real models (N9).
-- Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7); no integration test against a real Postgres (N3).
+- Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7).
 
 ## 1. Agent ergonomics (the core)
 
@@ -184,8 +184,8 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   rows come through a cursor, which also refuses a data-modifying `WITH`.
 - **S2 v1 [done]** Writes only with `--write` on `access = "write"`; DDL also `--ddl`;
   UPDATE/DELETE without WHERE also `--all-rows`; production refused unless `allow_prod_write`.
-- **S3 v1 [partial]** `try`: files and SQL in one transaction that always rolls back; an error names
-  the file and line. Tested on SQLite; missing: a Postgres test of the file:line mapping.
+- **S3 v1 [done]** `try`: files and SQL in one transaction that always rolls back; an error names
+  the file and line. Tested on SQLite and on Postgres (`make itest`).
 - **S4 v1 [done]** Row cap in the database; long values cut in Postgres with their real size
   (`…[2 MB]`); SQLite cuts after reading.
 - **S5 v1 [done]** `no_ddl = true` (vendor schemas like an ERP's) refuses schema changes, even in `try`.
@@ -309,8 +309,11 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   runtime, no per-project dependencies; `make install` links it into `~/.local/bin`.
 - **N3 [partial]** Readable code: small packages, one job each, no dead code, comments say why.
   Tests for config, catalog, engine, the Postgres parser, route (the block, alert mode and
-  answers, checks) and the CLI (on SQLite). Missing: tests for render and the SQLite engine, and
-  an integration test against a disposable Postgres.
+  answers, checks), the SQL Server engine's values and plans, and the CLI (on SQLite).
+  `make itest` runs the whole stack on a throwaway Postgres in Docker, over pgx and over psql
+  run by a command: fixes, hints, keys, write consent, `try` file:line and rollback, plans,
+  `wait`, `-d`, presets under RLS. Missing: tests for render and the SQLite engine; a scratch
+  SQL Server for its write path.
 - **N4 [done]** Exit codes: 1 an item failed, 2 the call or config is wrong, 3 a route is down.
 - **N5 [done]** Privacy: the repo is public, so real projects, companies, VPNs, hosts, paths,
   configs, schemas, credentials and data never go in code, tests, docs, commit messages or
