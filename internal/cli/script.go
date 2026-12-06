@@ -11,10 +11,11 @@ import (
 // Commands and how they take their words.
 var (
 	commands = map[string]bool{"t": true, "c": true, "find": true, "fn": true, "plan": true, "wait": true, "delta": true,
-		"try": true, "mig": true, "where": true, "ping": true, "notes": true, "mean": true, "refresh": true, "h": true, "queries": true}
+		"try": true, "mig": true, "where": true, "ping": true, "notes": true, "mean": true, "refresh": true, "h": true, "queries": true,
+		"health": true, "stats": true, "bench": true, "learn": true}
 	noArgs  = map[string]bool{"mig": true, "where": true, "ping": true, "refresh": true}
 	takeSQL = map[string]bool{"plan": true, "wait": true, "delta": true}
-	perArg  = map[string]bool{"t": true, "find": true, "fn": true}
+	perArg  = map[string]bool{"t": true, "find": true, "fn": true, "stats": true}
 )
 
 // cursor is where the next item goes: which database, env and user, as env words set them.
@@ -48,7 +49,7 @@ func (s *session) itemsFromWords(words []string, o opts, db, env, user string) (
 		case cur != nil && cur.cmd == "saved" && paramWord.MatchString(w):
 			cur.args = append(cur.args, w) // before SQL: "table=x" starts like TABLE x
 			continue
-		case cur != nil && cur.cmd == "try":
+		case cur != nil && (cur.cmd == "try" || cur.cmd == "bench" || cur.cmd == "learn"):
 			cur.args = append(cur.args, w)
 			continue
 		case cur != nil && takeSQL[cur.cmd] && len(cur.args) == 0:
@@ -96,7 +97,7 @@ func (s *session) itemsFromWords(words []string, o opts, db, env, user string) (
 	}
 	flush()
 	for _, it := range items {
-		if len(it.args) == 0 && !noArgs[it.cmd] && it.cmd != "notes" && it.cmd != "h" && it.cmd != "queries" {
+		if len(it.args) == 0 && !noArgs[it.cmd] && it.cmd != "notes" && it.cmd != "h" && it.cmd != "queries" && it.cmd != "health" {
 			return nil, usagef("%s needs %s (dbmap help %s)", it.cmd, argName[it.cmd], it.cmd)
 		}
 	}
@@ -104,7 +105,8 @@ func (s *session) itemsFromWords(words []string, o opts, db, env, user string) (
 }
 
 var argName = map[string]string{"t": "a table", "c": "a table", "find": "a pattern", "fn": "a function or view",
-	"plan": "a statement", "wait": "a statement", "delta": "a statement", "try": "files or SQL", "mean": `NAME "meaning"`}
+	"plan": "a statement", "wait": "a statement", "delta": "a statement", "try": "files or SQL", "mean": `NAME "meaning"`,
+	"stats": "a table or function", "bench": "statements to compare", "learn": `"what was found, and how it was confirmed"`}
 
 // suggest offers the commands closest to a mistyped word.
 func suggest(w string) string {

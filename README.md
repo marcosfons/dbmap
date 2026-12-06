@@ -80,8 +80,11 @@ columns of sales.invoice: id bigint, customer_id bigint → crm.customer, status
   database with one cheap query before it is used, so lookups are live without introspecting
   every time, and a stale cache never steers an answer.
 - **Remembers what you learned.** Notes per database (how an external schema is organised, the
-  traps already found) print the first time a session touches it; `dbmap mean` records what a
-  column means once real rows confirmed it.
+  traps already found) and the findings agents recorded with `dbmap learn` print the first time
+  a session touches it; `dbmap mean` records what a column means once real rows confirmed it.
+- **A first glance at health.** `dbmap health` runs deterministic checks (unused, duplicate and
+  missing indexes, dead rows, long transactions, blocking, backups, waits, top statements) and
+  gives each finding its number and the next command; `stats` and `bench` look closer.
 - **Waits without sleep loops.** `wait` reruns a query until a value is reached, changes or
   holds still, bounded and tolerant of a dropped connection; `delta` shows how numbers moved.
 
@@ -142,7 +145,10 @@ is found from parent and cousin folders: [docs/config.md](docs/config.md).
 | `dbmap t sales.invoice` / `dbmap t sales` | a table whole / a schema's tables |
 | `dbmap find customer` | tables and columns named like it |
 | `dbmap fn sales.close_invoice -g update` | a function or view, only the matching lines |
-| `dbmap plan -a -s "SELECT ..."` | where the time goes, with warnings |
+| `dbmap plan -a -s "SELECT ..."` | where the time goes, with warnings (Postgres and SQL Server) |
+| `dbmap health [area]` | first-glance checks: each finding with its number and the next command |
+| `dbmap stats sales.invoice` | what the server counts about a table, its indexes, a function |
+| `dbmap bench "A" "B" -r 5` | variants in alternating rounds: server time, CPU, reads, same rows or not |
 | `dbmap wait "SELECT status ..." --until "= done"` | until a value, `--change` or `--stable 3` |
 | `dbmap delta "SELECT ..." --after 30s` | how each row's numbers moved |
 | `dbmap try migration.sql` | run it in a transaction that always rolls back |
@@ -151,6 +157,7 @@ is found from parent and cousin folders: [docs/config.md](docs/config.md).
 | `dbmap mig` | migrations applied on the env vs the files here |
 | `dbmap ping` | every env's route and login, in parallel |
 | `dbmap notes app` / `dbmap mean t.col "..."` | the database's notes / record a confirmed meaning |
+| `dbmap learn "..."` | a finding (a trap, a convention) shown with the notes next session |
 | `dbmap h failed` | this session's failed calls |
 
 Several things in one call: `dbmap c a.x b.y "SELECT ...; SELECT ..." prod mig`, or a script:
@@ -188,9 +195,8 @@ while the others wait for it. The reasons behind these choices: [docs/background
 
 ## Not yet
 
-The TOTVS Protheus dictionary, health checks (`health`, `stats`, `bench`),
-a knowledge store for what agents learn about a database, and schema snapshots as a second
-source. [REQUIREMENTS.md](REQUIREMENTS.md) tracks every requirement as done, partial, to
+The TOTVS Protheus dictionary, the rest of the health checks, naming patterns of external
+schemas, and schema snapshots as a second source. [REQUIREMENTS.md](REQUIREMENTS.md) tracks every requirement as done, partial, to
 improve or missing; [docs/health.md](docs/health.md) lists the planned checks.
 
 ## License

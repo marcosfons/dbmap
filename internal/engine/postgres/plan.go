@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/marcosfons/dbmap/internal/engine"
 )
@@ -303,4 +304,38 @@ func cut(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+// Measure runs a read once under EXPLAIN ANALYZE (in a read-only transaction, rolled back) and
+// gives the server's execution time, the buffers it touched and the rows it returned.
+func (c *conn) Measure(ctx context.Context, q engine.Query) (engine.Measure, error) {
+	body := strings.TrimRight(strings.TrimSpace(q.SQL), "; \n\t")
+	s, err := c.session(q, true)
+	if err != nil {
+		return engine.Measure{}, err
+	}
+	tb, err := c.tr.query(ctx, s, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+body, 0)
+	if err != nil {
+		return engine.Measure{}, err
+	}
+	var text []string
+	for _, r := range tb.rows {
+		if r[0] != nil {
+			text = append(text, *r[0])
+		}
+	}
+	var plans []struct {
+		Plan      node    `json:"Plan"`
+		Planning  float64 `json:"Planning Time"`
+		Execution float64 `json:"Execution Time"`
+	}
+	if err := json.Unmarshal([]byte(strings.Join(text, "\n")), &plans); err != nil || len(plans) == 0 {
+		return engine.Measure{}, fmt.Errorf("reading the plan: %v", err)
+	}
+	p := plans[0]
+	return engine.Measure{
+		Server: time.Duration((p.Planning + p.Execution) * float64(time.Millisecond)),
+		Reads:  p.Plan.Hit + p.Plan.Read,
+		Rows:   p.Plan.Rows * max(p.Plan.Loops, 1),
+	}, nil
 }

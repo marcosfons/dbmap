@@ -25,7 +25,9 @@ import (
 	"github.com/marcosfons/dbmap/internal/engine"
 )
 
-func init() { engine.Register("sqlserver", engine.Driver{Open: open, Parse: parse}) }
+func init() {
+	engine.Register("sqlserver", engine.Driver{Open: open, Parse: parse, Checks: checks, Stats: stats})
+}
 
 // localWrite is a statement that changes only the batch's own table variables or temp tables.
 var localWrite = regexp.MustCompile(`(?is)^\s*(insert\s+(into\s+)?|update\s+|delete\s+(from\s+)?)[@#]`)

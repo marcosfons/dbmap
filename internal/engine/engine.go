@@ -67,6 +67,45 @@ type PlanOpts struct{ Analyze, Summary, Full bool }
 type Driver struct {
 	Open  func(ctx context.Context, t *config.Target, addr Addr) (Conn, error)
 	Parse func(sql string) ([]Statement, error) // nil: the engine has no parser in dbmap
+	// Checks are the engine's health checks; Stats gives the queries that describe one table
+	// or routine (its name already quoted for the engine's SQL by the driver).
+	Checks []Check
+	Stats  func(name string) []Section
+}
+
+// Check is one deterministic health check: a read-only query that applies its own rule and
+// returns one row per finding, with the columns severity (high, warn, info), object, value and
+// detail. No row means nothing found.
+type Check struct {
+	ID, Area string
+	SQL      string
+	Next     string // the command that looks closer; {object} is the finding's object
+	Cannot   string // what the check cannot know, said once when it finds something
+	Needs    string // what must exist for it to run (an extension, a permission), for its skip line
+}
+
+// Section is one titled query of a stats report.
+type Section struct{ Title, SQL string }
+
+// Health is the checks and stats of an engine, or nil when it has none.
+func Health(engineName string) (checks []Check, stats func(string) []Section) {
+	if d, err := Get(engineName); err == nil {
+		return d.Checks, d.Stats
+	}
+	return nil, nil
+}
+
+// Measurer is an engine that measures one run of a statement as the server counts it.
+type Measurer interface {
+	Measure(ctx context.Context, q Query) (Measure, error)
+}
+
+// Measure is what one run cost the server: time, CPU when the engine knows it, pages read
+// (buffers or logical reads) and the rows the statement gave.
+type Measure struct {
+	Server, CPU time.Duration
+	Reads       float64
+	Rows        float64
 }
 
 // Addr is where to connect after routing: a TCP host and port, a file, or a command to run.

@@ -21,7 +21,7 @@ import (
 )
 
 func init() {
-	engine.Register("postgres", engine.Driver{Open: open, Parse: parse})
+	engine.Register("postgres", engine.Driver{Open: open, Parse: parse, Checks: checks, Stats: stats})
 }
 
 // table is text rows as a transport returns them; nil is NULL.

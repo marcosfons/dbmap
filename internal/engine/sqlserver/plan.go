@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/marcosfons/dbmap/internal/engine"
 )
@@ -386,4 +387,50 @@ func ms(v float64) string {
 		return fmt.Sprintf("%.1f s", v/1000)
 	}
 	return fmt.Sprintf("%.0f ms", v)
+}
+
+// Measure runs a read once with STATISTICS XML (rolled back) and gives the server's elapsed and
+// CPU time, the logical reads of every operator and the rows of the plan's root.
+func (c *conn) Measure(ctx context.Context, q engine.Query) (engine.Measure, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout(q))
+	defer cancel()
+	cn, err := c.session(ctx, q, 0)
+	if err != nil {
+		return engine.Measure{}, err
+	}
+	defer cn.Close()
+	plans, err := actualPlans(ctx, cn, q.SQL)
+	if err != nil {
+		return engine.Measure{}, err
+	}
+	var m engine.Measure
+	for _, p := range plans {
+		var root xnode
+		if err := xml.Unmarshal([]byte(p), &root); err != nil {
+			return m, fmt.Errorf("reading the plan: %w", err)
+		}
+		var stats, counters, qps []*xnode
+		root.all("QueryTimeStats", &stats)
+		for _, s := range stats {
+			m.Server += time.Duration(s.num("ElapsedTime") * float64(time.Millisecond))
+			m.CPU += time.Duration(s.num("CpuTime") * float64(time.Millisecond))
+		}
+		root.all("RunTimeCountersPerThread", &counters)
+		for _, c := range counters {
+			m.Reads += c.num("ActualLogicalReads")
+		}
+		root.all("QueryPlan", &qps)
+		for _, qp := range qps {
+			var tops []*xnode
+			qp.find("RelOp", &tops)
+			for _, r := range tops {
+				var rc []*xnode
+				r.find("RunTimeCountersPerThread", &rc)
+				for _, c := range rc {
+					m.Rows += c.num("ActualRows")
+				}
+			}
+		}
+	}
+	return m, nil
 }

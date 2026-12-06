@@ -15,12 +15,15 @@ Run from any folder: the project is found from where you are (dbmap where shows 
   dbmap find customer             tables and columns named like it (regex)
   dbmap fn sales.close_invoice -g update   a function or view; -g only matching lines
   dbmap plan -a -s "SELECT ..."   where the time goes (-a runs it, -s summary, --full raw)
+  dbmap health [area]             first-glance checks: findings, the number, the next command
+  dbmap stats TABLE | bench "A" "B" -r 5   server counters / variants compared by server time
   dbmap wait "SELECT ..." --until ">= 10" --every 5s --timeout 90s     no sleep loops
   dbmap delta "SELECT ..." --after 30s   how the numbers moved
   dbmap try file.sql | dbmap try "UPDATE ..."   runs in a transaction that always rolls back
   dbmap NAME k=v                  a saved query (queries/NAME.sql); dbmap queries [WORD] lists them
   dbmap mig | where | ping | notes [db] | h [failed|slow]
   dbmap mean sales.invoice.status "1 open, 2 paid, 9 void"   record a meaning real rows confirmed
+  dbmap learn "payment has duplicate rows per invoice (checked: ...)"   a finding for next time
 
 Many things in one call (one connection, run side by side, printed in order under "== item"):
   dbmap c sales.invoice crm.customer "SELECT ...; SELECT ..." prod mig
@@ -130,9 +133,11 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
 - Waiting: ` + "`dbmap wait \"SELECT ...\" --until \">= 10\"`" + ` (or --change, --stable 3; --timeout 90s),
   never sleep loops. ` + "`dbmap delta \"SELECT ...\" --after 30s`" + ` for rates.
 - Performance: ` + "`dbmap plan -a -s \"SELECT ...\"`" + ` first; ` + "`plan -a`" + ` per node; ` + "`--full`" + ` raw.
+  ` + "`dbmap health [area]`" + ` first glance; ` + "`dbmap stats TABLE`" + `; ` + "`dbmap bench \"A\" \"B\"`" + ` compares variants.
 - Writes: ` + "`dbmap try file.sql`" + ` always rolls back; ` + "`--write`" + ` commits (never on prod).
 - Notes of a database print the first time you touch it; ` + "`dbmap notes NAME`" + ` reprints them. When a
-  query against real rows confirms what a column means, record it: ` + "`dbmap mean t.col \"...\"`" + `.
+  query against real rows confirms what a column means, record it: ` + "`dbmap mean t.col \"...\"`" + `; a
+  trap or convention you found: ` + "`dbmap learn \"... (checked: how)\"`" + `.
 - Exit 3 "CANNOT REACH": the VPN/route is down. Stop and ask the user to fix it; do not retry.
   A "person:" line means they already answered an on-screen alert: follow what it says.
 - Saved queries: ` + "`dbmap queries [WORD]`" + ` lists them; ` + "`dbmap NAME k=v`" + ` runs one. ` + "`-o FILE`" + ` puts every

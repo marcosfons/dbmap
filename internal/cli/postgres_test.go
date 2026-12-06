@@ -149,6 +149,11 @@ func TestPostgres(t *testing.T) {
 	expect(0, []string{"_api sees 2"}, "--as", "tenant=1", "SELECT current_user || ' sees ' || count(*) AS r FROM sales.invoice GROUP BY current_user")
 	expect(0, []string{"_api sees 1"}, "--as", "tenant=2", "SELECT current_user || ' sees ' || count(*) AS r FROM sales.invoice GROUP BY current_user")
 
+	expect(0, []string{"health of shop.dev:", "nothing found:"}, "health")
+	expect(0, []string{"-- table", "rows_est", "-- indexes"}, "stats", "sales.invoice")
+	expect(0, []string{"same rows (2, order ignored)", "variant | median"}, "bench", "SELECT id FROM sales.invoice WHERE customer_id = 1", "SELECT id FROM sales.invoice WHERE customer_id IN (1)", "-r", "2")
+	expect(0, []string{"DIFFERENT rows (A 2, B 1)"}, "bench", "SELECT id FROM sales.invoice WHERE customer_id = 1", "SELECT id FROM sales.invoice WHERE customer_id = 2", "-r", "1")
+
 	// The same reads through psql run by a command, the route of a server with no port open.
 	if os.Getenv("DBMAP_TEST_PSQL") == "" {
 		return
@@ -158,6 +163,8 @@ func TestPostgres(t *testing.T) {
 	expect(1, []string{"read only"}, "psql", "UPDATE sales.invoice SET status = 'x' WHERE id = 12", "--write")
 	expect(0, []string{"_api sees 2"}, "psql", "--as", "tenant=1", "SELECT current_user || ' sees ' || count(*) AS r FROM sales.invoice GROUP BY current_user")
 	expect(0, []string{"rows"}, "psql", "plan", "-a", "-s", "SELECT * FROM sales.invoice")
+	expect(0, []string{"same rows (3"}, "psql", "bench", "SELECT * FROM sales.invoice", "TABLE sales.invoice", "-r", "1")
+	expect(0, []string{"health of shop.psql:"}, "psql", "health", "indexes")
 }
 
 // psqlEnv is an env reaching the scratch database through a psql command line, when the

@@ -303,7 +303,11 @@ func (s *session) pendingNotes() string {
 	var out strings.Builder
 	for db := range s.touched {
 		d := s.p.DBs[db]
-		if d == nil || d.Notes == "" {
+		if d == nil {
+			continue
+		}
+		learned := s.findingsText(db, 8)
+		if d.Notes == "" && learned == "" {
 			continue
 		}
 		mark := filepath.Join(config.StateDir(), "seen", safeName(s.agent))
@@ -311,11 +315,14 @@ func (s *session) pendingNotes() string {
 		if seen(mark, key) {
 			continue
 		}
-		text, err := os.ReadFile(abs(s.p, d.Notes))
-		if err != nil {
-			continue
+		if d.Notes != "" {
+			if text, err := os.ReadFile(abs(s.p, d.Notes)); err == nil {
+				fmt.Fprintf(&out, "\n-- notes on %s (first use this session; dbmap notes %s for all of it):\n%s\n", db, db, readFirst(string(text)))
+			}
 		}
-		fmt.Fprintf(&out, "\n-- notes on %s (first use this session; dbmap notes %s for all of it):\n%s\n", db, db, readFirst(string(text)))
+		if learned != "" {
+			out.WriteString("\n" + learned)
+		}
 		_ = config.AppendLine(mark, []byte(key))
 	}
 	return out.String()

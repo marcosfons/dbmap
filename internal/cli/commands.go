@@ -490,14 +490,22 @@ func (s *session) notes(it item, w io.Writer) error {
 	if d == nil {
 		return fmt.Errorf("no database %q (%s)", db, strings.Join(s.p.DBNames(), ", "))
 	}
+	learned := s.findingsText(db, 0)
 	if d.Notes == "" {
-		return fmt.Errorf("%s has no notes file (notes = \"notes/%s.md\" in its [db.%s])", db, db, db)
+		if learned != "" {
+			fmt.Fprint(w, learned)
+			return nil
+		}
+		return fmt.Errorf("%s has no notes file (notes = \"notes/%s.md\" in its [db.%s]) and nothing learned (dbmap learn)", db, db, db)
 	}
 	b, err := os.ReadFile(abs(s.p, d.Notes))
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(w, strings.TrimSpace(string(b)))
+	if learned != "" {
+		fmt.Fprint(w, "\n"+learned)
+	}
 	return nil
 }
 

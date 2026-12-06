@@ -16,6 +16,7 @@ scope = ["~/work/acme"]          # folders whose calls resolve here; default: th
 env_file = [".env"]              # for every database; paths are relative to this file, ~ is home
 default_db = "erp"               # needed when there is more than one [db.*]
 meanings = "meanings.tsv"        # where `dbmap mean` records confirmed meanings (the default)
+learned = "learned.tsv"          # where `dbmap learn` records findings (the default)
 alert = "dialog"                 # a blocked route asks the person: dialog (default), notify, off
 alert_timeout = "60s"            # how long the dialog waits for them (keep it under 2 minutes)
 

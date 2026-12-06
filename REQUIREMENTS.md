@@ -30,9 +30,9 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - The person is alerted on their desktop when a route is down and can Retry, Run fix or Stop
   with a message while the agent's call waits (R11); public examples are a fictional shop and a
   leak check keeps private names out of the repo (N5, N10).
-- Biggest gaps for v1: the Protheus dictionary (K8), health checks (H4) with
-  `stats` (H3) and `bench` (H2), the database knowledge store (K10), schema snapshots (K7), end-to-end
-  runs with real models (N9).
+- Biggest gaps for v1: the Protheus dictionary (K8), the rest of the health checks (H4),
+  naming patterns (K10), schema snapshots (K7), a map of an area (K11), end-to-end runs with
+  real models (N9).
 - Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7).
 
 ## 1. Agent ergonomics (the core)
@@ -225,14 +225,12 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - **K9 later [missing]** Offline catalog export to TSV (like the external database lab's `schema/*.tsv`
   and `bin/t`), for people without access.
 - **K10 v1 [partial]** Database knowledge store: what an agent learned about one database, kept
-  in the project, loaded on demand, so the next session does not rediscover it. Built: notes
-  (structure, what to read first) and meanings (confirmed). Missing:
-  - findings an agent records as it works (`dbmap learn db "payment has duplicate rows: ..."`),
-    dated, shown with the notes, so traps like duplicate rows in a payments table stay known;
-  - naming patterns of external schemas (`dt_` date, `ds_` description, `cd_` code; Protheus
-    field prefixes), used by `find` and the hints to map a concept to columns;
-  - each entry says how it was confirmed and when, and anything that matters is still read
-    live: knowledge points the way, it never answers instead of the database.
+  in the project, so the next session does not rediscover it. Done: notes (structure, what to
+  read first), meanings (confirmed), and findings (`dbmap learn [@db] "... (checked: how)"`,
+  dated in `learned.tsv`, the newest 8 shown with the notes on a session's first touch and all
+  of them in `dbmap notes`). Missing: naming patterns of external schemas (`dt_` date, `ds_`
+  description, `cd_` code; Protheus field prefixes) used by `find` and the hints to map a
+  concept to columns. Knowledge points the way; it never answers instead of the database.
 - **K11 v1 [missing]** A map of an area in one call (q.ts `map`): each table of a schema on one
   line with rows, size, indexes and what it is; a table with what points at it and what it
   points at; `--sample` 3 rows of each.
@@ -277,16 +275,33 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   visibility map, no partition pruning), `--full` raw. Analyzing a write runs it rolled back.
   Missing: generic plans for `$1` parameters, `-o` to write a big plan to a file, `stmt QUERYID`
   (a pg_stat_statements entry with its generic plan), plans as a role/tenant (P9 presets).
-- **H2 v1 [missing]** `bench "A" "B" -r 5`: interleaved runs, median/min/max server time,
-  buffers, and whether the variants return the same rows.
-- **H3 v1 [missing]** `stats TABLE`: size, rows, seq vs index scans, dead rows, vacuum and analyze,
-  each index's size and scans summed over partitions; a function's calls and times.
-- **H4 v1 [missing]** `health [area]`: deterministic checks, each a query plus a rule, giving
-  findings with severity, the number that tripped it and the next command; each says what it
-  cannot know (growth tomorrow, counters since reset). The list: [docs/health.md](docs/health.md).
-- **H5 v1 [partial]** Statement analysis from pg_stat_statements (total, mean, max, calls, rows per
-  call, I/O, temp, WAL), now and over a window. `delta` covers windows by hand; missing: a
-  built-in `top` with the right columns and snapshots kept between calls.
+- **H2 v1 [done]** `bench "A" "B" -r 5`: rounds alternating which variant goes first; median,
+  min and max of the time the server measured (Postgres EXPLAIN ANALYZE, SQL Server STATISTICS
+  XML with CPU), pages read, rows, and whether the variants return the same rows (as sets, up to
+  10k); wall time on engines without a server measure. Reads only.
+- **H3 v1 [done]** `stats TABLE`: Postgres size (heap, indexes), estimated rows, partitions
+  folded, seq vs index scans, writes and HOT updates, live and dead rows, changes since analyze,
+  last vacuum and analyze, each index's size and scans summed over partitions, a function's
+  calls and times; SQL Server rows, sizes, partitions, statistics date, each index's seeks,
+  scans, lookups and writes since the restart, a procedure's runs.
+- **H4 v1 [partial]** `health [area|check]`: each check one read-only query with its rule,
+  run side by side (each bounded at 20 s); findings worst first with the number that tripped it
+  and the next command, the clean checks in one line, the ones that could not run and why, and
+  what each cannot know. Postgres (21): invalid, unused (partitions folded, chunks skipped),
+  duplicate and foreign-key indexes (a selective leading column counts), no primary key, dead
+  rows, stale statistics, wraparound, long transactions, blocking, connections, replication
+  slots, sequences, cache hits, temp spills and top statements, pending restart, RLS without
+  policies, login superusers, WAL archive, TimescaleDB jobs. SQL Server (10): blocking, long
+  transactions, last backups, parallelism defaults, top waits, top statements by CPU, missing
+  and unused indexes, big heaps, stale statistics. Tried on three real servers (it found a
+  97%-dead table, 194 GB of temp spills, a transaction open 2 days, 2 GB of unread indexes).
+  Missing from docs/health.md: column types, alignment, partition coverage, chunk sizes,
+  autovacuum settings, WAL rate, pg_stat_io, settings vs the machine, pg_hba and SSL, grants
+  and SECURITY DEFINER, audit; SQL Server's equivalents of those.
+- **H5 v1 [partial]** Statement analysis from pg_stat_statements and SQL Server's plan cache:
+  `health statements` shows the top five by time or CPU and the temp spills; `delta` covers
+  windows by hand. Missing: a `top` with every column (mean, max, rows per call, I/O, WAL) and
+  snapshots kept between calls for a window.
 - **H6 v2 [missing]** Host and backup checks over ssh: pgBackRest, WAL archive lag, disk, memory,
   container limits, the Postgres log by message (what the old tools' host, backup and log
   scripts did).

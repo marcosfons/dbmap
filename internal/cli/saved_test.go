@@ -55,4 +55,30 @@ func TestSavedQueriesAndOutputFile(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "out", "members.csv")); !strings.Contains(string(b), "2,2,bruno@example.com") {
 		t.Fatalf("csv file: %s", b)
 	}
+	if _, code = call("SELECT * FROM member ORDER BY id", "-o", "out/members.txt"); code != 0 {
+		t.Fatal(code)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "out", "members.txt")); !strings.Contains(string(b), "bruno@example.com") {
+		t.Fatalf("a table file has every row: %s", b)
+	}
+}
+
+func TestLearnShowsWithNotes(t *testing.T) {
+	dir := project(t)
+	if out, code := call("learn", "member.email is lowercase everywhere (checked: SELECT count(*) WHERE email <> lower(email) = 0)"); code != 0 || !strings.Contains(out, "learned about app (1 findings") {
+		t.Fatalf("learn: %d %s", code, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "learned.tsv")); !strings.HasPrefix(string(b), "app\t") {
+		t.Fatalf("file: %q", b)
+	}
+	if out, _ := call("notes"); !strings.Contains(out, "member.email is lowercase everywhere") {
+		t.Fatalf("notes: %s", out)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s1")
+	if out, _ := call("SELECT 1 AS one"); !strings.Contains(out, "learned about app") {
+		t.Fatalf("first touch of the session: %s", out)
+	}
+	if out, _ := call("SELECT 1 AS one"); strings.Contains(out, "learned about app") {
+		t.Fatalf("shown once per session: %s", out)
+	}
 }

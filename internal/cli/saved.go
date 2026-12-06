@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -363,7 +364,7 @@ func cutText(s string, n int) string {
 // in the format its extension names (or -j/-c/-t), and leaves one line on the screen.
 func (s *session) toFile(it item, res *engine.Result, r *result) error {
 	path := s.outPath(it.o.out)
-	o := render.Opts{Format: it.o.format, Budget: 0}
+	o := render.Opts{Format: it.o.format, Budget: math.MaxInt} // a file has no screen to fit
 	if o.Format == render.Table || o.Format == render.Expanded {
 		switch strings.ToLower(filepath.Ext(path)) {
 		case ".csv":

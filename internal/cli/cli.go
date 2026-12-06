@@ -55,10 +55,11 @@ type opts struct {
 	database            string // -d: another database on the same server
 	as                  string // --as NAME[=V,...]: a preset of login, role and settings
 	out                 string // -o FILE: every row to the file, a summary on the screen
+	rounds              int    // -r N: rounds of bench
 }
 
 func defaults() opts {
-	return opts{rows: 50, width: 80, stable: 0, every: 5 * time.Second, after: 10 * time.Second, errors: 3}
+	return opts{rows: 50, width: 80, rounds: 5, stable: 0, every: 5 * time.Second, after: 10 * time.Second, errors: 3}
 }
 
 // usageError is a mistake in the call itself (exit 2).
@@ -170,6 +171,8 @@ func flag(o *opts, args []string, i int) (int, error) {
 		return str(&o.as)
 	case "-o":
 		return str(&o.out)
+	case "-r":
+		return num(&o.rounds)
 	case "--set":
 		v, err := val()
 		if err != nil {
@@ -407,7 +410,7 @@ func (s *session) runItems(ctx context.Context, items []item, stdout io.Writer) 
 // alone is true for items that change data or measure time, which must not overlap others.
 func (s *session) alone(it item) bool {
 	switch it.cmd {
-	case "try", "wait", "delta":
+	case "try", "wait", "delta", "bench":
 		return true
 	case "sql":
 		return it.o.write
@@ -471,7 +474,7 @@ func kindName(k engine.Kind) string {
 }
 
 // dbCommands reach a database; the others answer from the project and cache.
-var dbCommands = map[string]bool{"sql": true, "saved": true, "t": true, "c": true, "find": true, "fn": true, "plan": true, "try": true,
+var dbCommands = map[string]bool{"sql": true, "saved": true, "health": true, "stats": true, "bench": true, "t": true, "c": true, "find": true, "fn": true, "plan": true, "try": true,
 	"wait": true, "delta": true, "mig": true, "ping": true, "refresh": true}
 
 func (s *session) dispatch(ctx context.Context, it item, r *result) error {
@@ -509,6 +512,14 @@ func (s *session) dispatch(ctx context.Context, it item, r *result) error {
 		return s.history(it, w)
 	case "saved":
 		return s.saved(ctx, it, r)
+	case "learn":
+		return s.learn(it, w)
+	case "health":
+		return s.health(ctx, it, w)
+	case "stats":
+		return s.stats(ctx, it, w)
+	case "bench":
+		return s.bench(ctx, it, w)
 	case "queries":
 		return s.queries(it, w)
 	}

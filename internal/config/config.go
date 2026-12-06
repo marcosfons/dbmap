@@ -24,6 +24,7 @@ type Project struct {
 	EnvFile   []string         `toml:"env_file"`
 	DefaultDB string           `toml:"default_db"`
 	Meanings  string           `toml:"meanings"`
+	Learned   string           `toml:"learned"`       // where dbmap learn records findings (learned.tsv)
 	Alert     string           `toml:"alert"`         // dialog (default), notify or off
 	AlertTime string           `toml:"alert_timeout"` // how long a dialog waits for the person (60s)
 	Checks    map[string]Check `toml:"check"`
