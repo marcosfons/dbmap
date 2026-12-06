@@ -34,6 +34,7 @@ user = "admin"
 access = "write"
 [db.erp.env.prod]
 host = "prod.example"
+port = "${PROD_PORT:-6432}"
 prod = true
 [db.lite]
 engine = "sqlite"
@@ -63,6 +64,9 @@ func TestTargetFillsSecretsAndUsers(t *testing.T) {
 	lite, _ := p.Target("lite", "", "")
 	if lite.Conn.Path != filepath.Join(dir, "data/app.db") {
 		t.Fatalf("sqlite path not made absolute: %s", lite.Conn.Path)
+	}
+	if prod, err := p.Target("erp", "prod", ""); err != nil || prod.Conn.Port != 6432 {
+		t.Fatalf("port from a variable's default: %+v %v", prod, err)
 	}
 	if d := p.DBs["erp"].DefaultEnv; d != "dev" {
 		t.Fatalf("default env should never be prod, got %s", d)

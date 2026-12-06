@@ -141,7 +141,7 @@ func findByScope(cwd string, near *Project) (*Project, error) {
 	}
 	switch len(best) {
 	case 0:
-		return nil, fmt.Errorf("no dbmap project here: no %s in this folder or above, and no known project's scope covers it (dbmap init, or -P NAME)", FileName)
+		return nil, fmt.Errorf("no dbmap project here: no %s in this folder or above, and no known project's scope covers it. A project registers the first time dbmap runs in its folder (the one with %s); or name it with -P NAME|PATH", FileName, FileName)
 	case 1:
 		if near != nil && best[0].Root == near.Root {
 			return near, nil

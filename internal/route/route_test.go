@@ -61,3 +61,21 @@ func TestCustomCheckOffersItsRunCommand(t *testing.T) {
 		t.Error("a passing check must not block")
 	}
 }
+
+func TestPreconditionsCacheOnlyWhatPassed(t *testing.T) {
+	t.Setenv("DBMAP_HOME", t.TempDir())
+	tg := &config.Target{Project: "p", DB: "a", Env: "dev", Needs: []string{"vpn"}, Checks: map[string]config.Check{"vpn": {Cmd: "true"}}}
+	if b, cached := Preconditions(t.Context(), tg, true); b != nil || cached {
+		t.Fatalf("first run: %v %v", b, cached)
+	}
+	tg.Checks["vpn"] = config.Check{Cmd: "false"}
+	if b, cached := Preconditions(t.Context(), tg, true); b != nil || !cached {
+		t.Fatalf("a pass within the minute is reused: %v %v", b, cached)
+	}
+	if b, _ := Preconditions(t.Context(), tg, false); b == nil || b.Target != "a.dev" {
+		t.Fatalf("without the cache the check runs: %v", b)
+	}
+	if _, cached := Preconditions(t.Context(), tg, true); cached {
+		t.Fatal("a failure clears the cached pass")
+	}
+}

@@ -2,7 +2,9 @@ package route
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -11,8 +13,16 @@ import (
 )
 
 // checkNeeds runs the target's preconditions in order and returns the first one that fails.
-func checkNeeds(ctx context.Context, t *config.Target) *Blocked {
+// With cached, a need that passed within the last minute is skipped (and fromCache is set).
+func checkNeeds(ctx context.Context, t *config.Target, cached bool) (b *Blocked, fromCache bool) {
 	for _, n := range t.Needs {
+		mark := filepath.Join(config.StateDir(), "needs", safe(t.Project+"-"+n))
+		if cached {
+			if st, err := os.Stat(mark); err == nil && time.Since(st.ModTime()) < time.Minute {
+				fromCache = true
+				continue
+			}
+		}
 		var b *Blocked
 		if n == "netbird" || strings.HasPrefix(n, "netbird:") {
 			_, profile, _ := strings.Cut(n, ":")
@@ -21,10 +31,21 @@ func checkNeeds(ctx context.Context, t *config.Target) *Blocked {
 			b = custom(ctx, n, t.Checks[n])
 		}
 		if b != nil {
-			return b
+			_ = os.Remove(mark)
+			return b, fromCache
 		}
+		_ = config.WriteAtomic(mark, nil)
 	}
-	return nil
+	return nil, fromCache
+}
+
+func safe(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '/' || r == '\\' || r == ':' {
+			return '_'
+		}
+		return r
+	}, s)
 }
 
 // Needs runs every precondition of t and reports each one, for `dbmap ping`.
@@ -33,7 +54,7 @@ func Needs(ctx context.Context, t *config.Target) []string {
 	for _, n := range t.Needs {
 		one := *t
 		one.Needs = []string{n}
-		if b := checkNeeds(ctx, &one); b != nil {
+		if b, _ := checkNeeds(ctx, &one, false); b != nil {
 			out = append(out, n+": DOWN - "+b.What+" (fix: "+b.Fix+")")
 		} else {
 			out = append(out, n+": ok")

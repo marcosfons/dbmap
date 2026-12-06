@@ -32,8 +32,7 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - Biggest gaps for v1: SQL Server (E6) and the Protheus dictionary (K8), health checks (H4) with
   `stats` (H3) and `bench` (H2), the database knowledge store (K10), saved queries (Q1), schema
   snapshots (K7), end-to-end runs with real models (N9).
-- Known bad: a dead route takes up to ~15 s to report (R4); timestamps print as wide ISO JSON
-  (A2); hints include partman template tables (A7); no integration test against a real Postgres (N3).
+- Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7); no integration test against a real Postgres (N3).
 
 ## 1. Agent ergonomics (the core)
 
@@ -100,6 +99,7 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   (`SET LOCAL ROLE`) and `--set name=value` session settings. Missing: named presets per
   database so RLS testing is one word (the TypeScript q's `--org UUID --as PRINCIPAL` = the
   app's role plus its tenant and principal settings).
+- **P12 v1 [done]** `port` takes a number or `${VAR}` from an env file, like every other key.
 - **P10 v1 [partial]** `dbmap where` prints project, databases, envs, routes, access. Missing:
   `dbmap config check` (validate every env, its env files and variables, without connecting).
 - **P11 v2 [missing]** `dbmap init` writes a commented `dbmap.toml` (from a `.env` when there is one).
@@ -114,10 +114,13 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   survives ControlPersist.
 - **R3 v1 [done]** Remote exec: psql run on a host over ssh (`docker compose exec`), tested on
   a real dev VM; same read-only SQL as the TCP path.
-- **R4 v1 [improve]** A dead route reported fast. Today diagnosis runs after a connection fails:
-  ssh's 5 s connect timeout, one retry after 1 s, then the probes, so up to ~15 s. Improve: run
-  cheap local checks first (NetBird interface/status cached for a minute) and skip the retry
-  when a precondition is down.
+- **R4 v1 [done]** A dead route reported fast: the env's `needs` run beside the first attempt (a
+  pass is cached a minute; a failed connection asks again without the cache), and one that is
+  down while the attempt is still going after 1.5 s is the answer. After a failure the path is
+  diagnosed before any retry, and only a failure nothing explains is retried. Measured on dead
+  addresses: a VPN check down 1.5 s (was 11 s), an ssh hop 5 s (was 10 s, and on the psql route
+  it surfaced as a query error), a direct host 5 s (was 14 s). Routes through ssh check the
+  shared master up front, and a route error after connecting is still a CANNOT REACH block.
 - **R5 v1 [done]** A dead route is addressed to the person: exit 3, `CANNOT REACH db.env - what`,
   why, the fix command, and "agent: stop and ask". The person also sees it on screen (R11).
 - **R6 v1 [done]** Classified: VPN down or on the wrong NetBird profile or session expired, custom

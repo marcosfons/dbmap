@@ -432,7 +432,16 @@ func (s *session) runOne(ctx context.Context, it item, r *result) {
 	}
 	r.ok = false
 	var b *route.Blocked
-	if errors.As(err, &b) {
+	if !errors.As(err, &b) && engine.KindOf(err) == engine.KindRoute && dbCommands[it.cmd] {
+		if t, terr := s.target(it); terr == nil {
+			if down, _ := route.Preconditions(ctx, t, false); down != nil {
+				b = down
+			} else {
+				b = route.Diagnose(ctx, t, err)
+			}
+		}
+	}
+	if b != nil {
 		r.blocked = b
 		r.meta.errKind = "route"
 		return

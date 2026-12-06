@@ -101,43 +101,106 @@ func connect(ctx context.Context, t *config.Target, alert string) (engine.Conn, 
 	return nil, b
 }
 
+// open connects to t. A dead route must reach the person fast (R4), so the preconditions (VPN
+// checks, cached for a minute when they pass) run beside the first attempt: one that is down
+// while the attempt is still going after 1.5 s is the answer. After a failure the path is
+// diagnosed first, and only a failure nothing explains is tried once more.
 func open(ctx context.Context, t *config.Target) (engine.Conn, error) {
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		if attempt > 0 {
-			time.Sleep(time.Second)
-		}
-		var addr engine.Addr
-		if addr, err = route.Prepare(ctx, t); err != nil {
-			if b, ok := err.(*route.Blocked); ok {
-				if root := route.Preconditions(ctx, t); root != nil {
-					return nil, root
-				}
-				b.Target = t.ID()
-				return nil, b
-			}
-			continue
-		}
-		var c engine.Conn
-		if c, err = engine.Open(ctx, t, addr); err == nil {
-			return c, nil
-		}
-		if engine.KindOf(err) != engine.KindRoute {
+	pre := make(chan preResult, 1)
+	go func() {
+		b, cached := route.Preconditions(ctx, t, true)
+		pre <- preResult{b, cached}
+	}()
+	got := make(chan attemptResult, 1)
+	go func() {
+		c, err := attempt(ctx, t)
+		got <- attemptResult{c, err}
+	}()
+	var r attemptResult
+	var p *preResult
+	select {
+	case r = <-got:
+	case first := <-pre:
+		p = &first
+		if p.down == nil {
+			r = <-got
 			break
 		}
-	}
-	switch engine.KindOf(err) {
-	case engine.KindRoute:
-		if b := route.Diagnose(ctx, t, err); b != nil {
-			return nil, b
+		select {
+		case r = <-got:
+		case <-time.After(1500 * time.Millisecond):
+			go func() { // the attempt is left to finish on its own; close what it opens
+				if late := <-got; late.c != nil {
+					late.c.Close()
+				}
+			}()
+			return nil, p.down
 		}
-		return nil, fmt.Errorf("%s: cannot connect: %w", t.ID(), err)
-	case engine.KindAuth:
-		return nil, &route.Blocked{Target: t.ID(), What: "the database refused the login", Why: err.Error(), Fix: "check the user and password in the env file the config names for " + t.ID(), Code: "auth"}
-	case engine.KindNoDB:
-		return nil, &route.Blocked{Target: t.ID(), What: "the database does not exist there", Why: err.Error(), Fix: "check database/path for " + t.ID() + " in dbmap.toml", Code: "nodb"}
 	}
-	return nil, err
+	if r.err == nil {
+		return r.c, nil
+	}
+	var b *route.Blocked
+	if !errors.As(r.err, &b) && engine.KindOf(r.err) != engine.KindRoute {
+		return nil, loginProblem(t, r.err)
+	}
+	if p == nil {
+		first := <-pre
+		p = &first
+	}
+	if p.down == nil && p.cached {
+		p.down, _ = route.Preconditions(ctx, t, false)
+	}
+	switch {
+	case p.down != nil:
+		return nil, p.down
+	case b != nil:
+		b.Target = t.ID()
+		return nil, b
+	}
+	if b := route.Diagnose(ctx, t, r.err); b != nil {
+		return nil, b
+	}
+	time.Sleep(time.Second) // nothing explains it: a transient failure gets one more try
+	c, err := attempt(ctx, t)
+	if err == nil {
+		return c, nil
+	}
+	if engine.KindOf(err) == engine.KindRoute {
+		return nil, fmt.Errorf("%s: cannot connect: %w", t.ID(), err)
+	}
+	return nil, loginProblem(t, err)
+}
+
+type preResult struct {
+	down   *route.Blocked
+	cached bool
+}
+
+type attemptResult struct {
+	c   engine.Conn
+	err error
+}
+
+// attempt routes to t and opens its engine once.
+func attempt(ctx context.Context, t *config.Target) (engine.Conn, error) {
+	addr, err := route.Prepare(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	return engine.Open(ctx, t, addr)
+}
+
+// loginProblem turns a refused login or a missing database into a block for the person; other
+// errors pass as they are.
+func loginProblem(t *config.Target, err error) error {
+	switch engine.KindOf(err) {
+	case engine.KindAuth:
+		return &route.Blocked{Target: t.ID(), What: "the database refused the login", Why: err.Error(), Fix: "check the user and password in the env file the config names for " + t.ID(), Code: "auth"}
+	case engine.KindNoDB:
+		return &route.Blocked{Target: t.ID(), What: "the database does not exist there", Why: err.Error(), Fix: "check database/path for " + t.ID() + " in dbmap.toml", Code: "nodb"}
+	}
+	return err
 }
 
 // catalog returns the target's names. verify makes sure the cache matches the database now:

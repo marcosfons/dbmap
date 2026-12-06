@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,13 +74,30 @@ type Env struct {
 // Conn holds what a login needs; an Env carries one and may name more users.
 type Conn struct {
 	Host     string            `toml:"host"`
-	Port     int               `toml:"port"`
+	Port     int               `toml:"-"`    // resolved from PortText once ${VAR} is filled
+	PortText PortText          `toml:"port"` // a number, or "${PG_PORT}" from an env file
 	User     string            `toml:"user"`
 	Password string            `toml:"password"`
 	Database string            `toml:"database"`
 	Path     string            `toml:"path"` // SQLite file
 	Access   string            `toml:"access"`
 	Params   map[string]string `toml:"params"`
+}
+
+// PortText is a port as written: a TOML number or a string that may hold ${VAR}.
+type PortText string
+
+// UnmarshalTOML takes a number or a string.
+func (p *PortText) UnmarshalTOML(v any) error {
+	switch x := v.(type) {
+	case int64:
+		*p = PortText(strconv.FormatInt(x, 10))
+	case string:
+		*p = PortText(x)
+	default:
+		return fmt.Errorf("port must be a number or a string, not %T", v)
+	}
+	return nil
 }
 
 // Load parses dir/dbmap.toml.
@@ -355,8 +373,8 @@ func merge(base, over Conn) Conn {
 	set(&base.Database, over.Database)
 	set(&base.Path, over.Path)
 	set(&base.Access, over.Access)
-	if over.Port != 0 {
-		base.Port = over.Port
+	if over.PortText != "" {
+		base.PortText = over.PortText
 	}
 	for k, v := range over.Params {
 		if base.Params == nil {
@@ -372,6 +390,15 @@ func expandConn(c Conn, vars map[string]string) (Conn, error) {
 	for _, f := range []*string{&c.Host, &c.User, &c.Password, &c.Database, &c.Path} {
 		if *f, err = expand(*f, vars); err != nil {
 			return c, err
+		}
+	}
+	if c.PortText != "" {
+		p, err := expand(string(c.PortText), vars)
+		if err != nil {
+			return c, err
+		}
+		if c.Port, err = strconv.Atoi(p); err != nil || c.Port <= 0 || c.Port > 65535 {
+			return c, fmt.Errorf("port %q is not a port number", p)
 		}
 	}
 	params := make(map[string]string, len(c.Params))

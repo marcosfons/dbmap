@@ -33,6 +33,10 @@ func Prepare(ctx context.Context, t *config.Target) (engine.Addr, error) {
 		if len(t.SSH) == 0 {
 			return engine.Addr{Exec: []string{"sh", "-c", "cd " + Quote(t.Dir) + " && " + t.Exec}}, nil
 		}
+		// The client runs later, per statement; a dead hop must show here, as a route.
+		if err := master(ctx, t.SSH); err != nil {
+			return engine.Addr{}, err
+		}
 		return engine.Addr{Exec: append(sshArgs(t.SSH), last(t.SSH), t.Exec)}, nil
 	}
 	host, port := t.Conn.Host, t.Conn.Port
@@ -83,10 +87,8 @@ func sshArgs(hops []string) []string {
 func tunnel(ctx context.Context, hops []string, host string, port int) (int, error) {
 	base := sshArgs(hops)
 	dest := last(hops)
-	if _, err := run(ctx, append(base, "-O", "check", dest)...); err != nil {
-		if out, err := run(ctx, append(base, dest, "true")...); err != nil {
-			return 0, sshFailure(hops, out, err)
-		}
+	if err := master(ctx, hops); err != nil {
+		return 0, err
 	}
 	h := fnv.New32a()
 	fmt.Fprintf(h, "%s|%s|%d", strings.Join(hops, ","), host, port)
@@ -101,6 +103,19 @@ func tunnel(ctx context.Context, hops []string, host string, port int) (int, err
 		lastOut = out
 	}
 	return 0, &Blocked{What: "the ssh tunnel through " + dest + " could not forward a local port", Why: strings.TrimSpace(lastOut), Fix: "close what holds ports " + strconv.Itoa(start) + "-" + strconv.Itoa(start+4), Code: "tunnel"}
+}
+
+// master makes sure the shared ssh connection to the hops is up: a local socket check when it
+// is, one login when it is not.
+func master(ctx context.Context, hops []string) error {
+	base := sshArgs(hops)
+	if _, err := run(ctx, append(base, "-O", "check", last(hops))...); err == nil {
+		return nil
+	}
+	if out, err := run(ctx, append(base, last(hops), "true")...); err != nil {
+		return sshFailure(hops, out, err)
+	}
+	return nil
 }
 
 // run executes argv and returns its combined output.
@@ -175,6 +190,16 @@ func sshFailure(hops []string, out string, err error) error {
 	return fmt.Errorf("ssh %s: %s", dest, strings.TrimSpace(out))
 }
 
+// brief is the line of a driver error that says what happened: pgx puts "failed to connect to
+// ...:" first and the reason on the next line.
+func brief(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if len(lines) > 1 && strings.HasSuffix(lines[0], ":") {
+		return lines[0] + " " + strings.TrimSpace(lines[1])
+	}
+	return lines[0]
+}
+
 func firstLine(s string) string {
 	s = strings.TrimSpace(s)
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
@@ -183,12 +208,9 @@ func firstLine(s string) string {
 	return s
 }
 
-// Diagnose is called after a connection failed. It runs the target's preconditions and probes
-// the path hop by hop, and returns a Blocked when the route (not the query) is the problem.
+// Diagnose is called after a connection failed and the preconditions passed. It probes the path
+// hop by hop and returns a Blocked when the route (not the query) is the problem.
 func Diagnose(ctx context.Context, t *config.Target, cause error) *Blocked {
-	if b := checkNeeds(ctx, t); b != nil {
-		return finish(b, t)
-	}
 	if len(t.SSH) > 0 {
 		host, port := sshEndpoint(ctx, t.SSH[0])
 		if err := dial(host, port); err != nil {
@@ -200,7 +222,7 @@ func Diagnose(ctx context.Context, t *config.Target, cause error) *Blocked {
 			}
 		}
 		if msg := cause.Error(); strings.Contains(msg, "open failed") || strings.Contains(msg, "unexpected EOF") || strings.Contains(msg, "connection reset") {
-			return finish(&Blocked{What: "the tunnel is up but nothing answers at the database address behind " + last(t.SSH), Why: firstLine(msg), Fix: "the database server is down or not listening on that host/port", Code: "server"}, t)
+			return finish(&Blocked{What: "the tunnel is up but nothing answers at the database address behind " + last(t.SSH), Why: brief(msg), Fix: "the database server is down or not listening on that host/port", Code: "server"}, t)
 		}
 		return nil
 	}
@@ -212,20 +234,39 @@ func Diagnose(ctx context.Context, t *config.Target, cause error) *Blocked {
 		if port == 0 {
 			port = defaultPort[t.Engine]
 		}
+		what := "nothing answers at " + net.JoinHostPort(host, strconv.Itoa(port))
+		fix := "the database server is down, or the network/VPN to it is"
+		if msg := strings.ToLower(cause.Error()); dialFailed(msg) {
+			return finish(&Blocked{What: what, Why: brief(cause.Error()), Fix: fix, Code: "server"}, t) // the driver already dialed
+		}
 		if err := dial(host, port); err != nil {
-			return finish(&Blocked{What: "nothing answers at " + net.JoinHostPort(host, strconv.Itoa(port)), Why: err.Error(), Fix: "the database server is down, or the network/VPN to it is", Code: "server"}, t)
+			return finish(&Blocked{What: what, Why: err.Error(), Fix: fix, Code: "server"}, t)
 		}
 	}
 	return nil
 }
 
-// Preconditions runs the target's needs (VPN and other checks) and returns the first that is
-// down: the root cause to report when a hop does not answer.
-func Preconditions(ctx context.Context, t *config.Target) *Blocked {
-	if b := checkNeeds(ctx, t); b != nil {
-		return finish(b, t)
+// dialFailed says a driver's error is a TCP connect that got no answer or a refusal, which a
+// second dial would only repeat.
+func dialFailed(msg string) bool {
+	for _, s := range []string{"i/o timeout", "connection refused", "no route to host", "network is unreachable", "operation timed out", "dial tcp", "dial error"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
 	}
-	return nil
+	return false
+}
+
+// Preconditions runs the target's needs (VPN and other checks) and returns the first that is
+// down: the root cause to report when the connection fails. With cached, a need that passed in
+// the last minute is not run again, and fromCache says one was skipped: a failed connection
+// then asks again without the cache, since the VPN may have dropped since.
+func Preconditions(ctx context.Context, t *config.Target, cached bool) (b *Blocked, fromCache bool) {
+	b, fromCache = checkNeeds(ctx, t, cached)
+	if b != nil {
+		return finish(b, t), fromCache
+	}
+	return nil, fromCache
 }
 
 func finish(b *Blocked, t *config.Target) *Blocked {
