@@ -64,7 +64,7 @@ func (s *session) health(ctx context.Context, it item, w io.Writer) error {
 	}
 	wg.Wait()
 
-	var lines, clean, skipped, cannot []string
+	var lines, clean, skipped, cannot, perDB []string
 	for _, sev := range []string{"high", "warn", "info"} {
 		for i, ch := range checks {
 			for _, r := range got[i].rows {
@@ -74,13 +74,20 @@ func (s *session) health(ctx context.Context, it item, w io.Writer) error {
 				obj := render.Text(r[1])
 				line := fmt.Sprintf("%-4s %s/%s  %s  %s - %s", strings.ToUpper(sev), ch.Area, ch.ID, obj, render.Text(r[2]), render.Text(r[3]))
 				if ch.Next != "" {
-					line += "  → " + strings.ReplaceAll(ch.Next, "{object}", obj)
+					next := strings.ReplaceAll(ch.Next, "{object}", obj)
+					if t.Sub != "" { // the closer look runs where the finding is
+						next = strings.Replace(next, "dbmap ", "dbmap -d "+t.Sub+" ", 1)
+					}
+					line += "  → " + next
 				}
 				lines = append(lines, line)
 			}
 		}
 	}
 	for i, ch := range checks {
+		if ch.PerDB && got[i].err == nil {
+			perDB = append(perDB, ch.ID)
+		}
 		switch {
 		case got[i].err != nil:
 			why := oneLine(got[i].err.Error())
@@ -106,6 +113,9 @@ func (s *session) health(ctx context.Context, it item, w io.Writer) error {
 	}
 	for _, c := range dedupe(cannot) {
 		fmt.Fprintln(w, "cannot know: "+c)
+	}
+	if len(perDB) > 0 && t.Conn.Database != "" {
+		fmt.Fprintf(w, "database %s only: %s (-d NAME for another)\n", t.Conn.Database, strings.Join(perDB, ", "))
 	}
 	return nil
 }

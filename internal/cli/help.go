@@ -127,7 +127,8 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
   error lists the real names and the columns of every table the query names.
 - Batch: one call per question. ` + "`dbmap c a.x b.y \"SELECT ...; SELECT ...\" prod mig`" + ` or a script:
   ` + "`dbmap <<'Q'`" + ` with one command per line and SQL until ";".
-- Envs: a word before the item (` + "`dbmap prod \"SELECT ...\"`" + `); another database: ` + "`@name`" + `.
+- Envs: a word before the item (` + "`dbmap prod \"SELECT ...\"`" + `); another database: ` + "`@name`" + `; another
+  database on the same server: ` + "`-d NAME`" + ` (a SQL Server instance holds many).
   ` + "`dbmap where`" + ` shows databases, envs, routes, logins, presets (` + "`--as NAME=V`" + `: login, role and
   settings, e.g. what one tenant sees) and which are read only or production.
 - Look up: ` + "`dbmap c TABLE [col...]`" + ` columns (→ marks foreign keys: ask for every table you need

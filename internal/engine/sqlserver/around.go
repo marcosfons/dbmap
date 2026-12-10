@@ -135,11 +135,12 @@ WHERE d.referencing_id = %d AND o.type = 'V' AND d.referenced_minor_id = 0 AND d
 	}))
 	users, err := c.referencing(ctx, id.Int64, true)
 	if err != nil { // dm_sql_referenced_entities stops at the first object that no longer binds
-		a.Notes = append(a.Notes, "reads and writes not told apart: "+mapErr(err).Error())
-		users, err = c.referencing(ctx, id.Int64, false)
-	}
-	if err != nil {
-		return nil, err
+		var plain error
+		if users, plain = c.referencing(ctx, id.Int64, false); plain != nil {
+			note("what uses it", plain) // a login may lack the dependency views; the rest still holds
+		} else {
+			a.Notes = append(a.Notes, "reads and writes not told apart: "+mapErr(err).Error())
+		}
 	}
 	a.Users = users
 	jobs, err := c.agentJobs(ctx, name, users)

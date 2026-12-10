@@ -256,8 +256,16 @@ func (s *session) itemsFromScript(text string, base opts) ([]item, error) {
 				continue
 			}
 			first := strings.Fields(rest)[0]
+			quoted := false // plan/wait/delta with the statement in quotes: the line is whole, like a command line
+			if takeSQL[first] {
+				_, _, after, err := s.linePrefix(strings.TrimSpace(rest[len(first):]), o, lineAt)
+				if err != nil {
+					return nil, err
+				}
+				quoted = strings.HasPrefix(after, `"`) || strings.HasPrefix(after, "'")
+			}
 			switch {
-			case takeSQL[first]:
+			case takeSQL[first] && !quoted:
 				o2, at2, sql, err := s.linePrefix(strings.TrimSpace(rest[len(first):]), o, lineAt)
 				if err != nil {
 					return nil, err
@@ -268,7 +276,11 @@ func (s *session) itemsFromScript(text string, base opts) ([]item, error) {
 				if first == "try" {
 					return nil, usagef("try takes files or one SQL argument, not a script line")
 				}
-				more, err := s.itemsFromWords(words(rest), o, lineAt.db, lineAt.env, lineAt.user)
+				o2, ws, err := lineFlags(words(rest), o)
+				if err != nil {
+					return nil, err
+				}
+				more, err := s.itemsFromWords(ws, o2, lineAt.db, lineAt.env, lineAt.user)
 				if err != nil {
 					return nil, err
 				}
@@ -287,6 +299,24 @@ func (s *session) itemsFromScript(text string, base opts) ([]item, error) {
 	}
 	emit()
 	return items, nil
+}
+
+// lineFlags takes the flags out of a command line's words wherever they stand, as the command
+// line does: "fn NAME -g PATTERN", "wait \"SELECT ...\" --until \">= 10\"".
+func lineFlags(ws []string, o opts) (opts, []string, error) {
+	var rest []string
+	for i := 0; i < len(ws); i++ {
+		n, err := flag(&o, ws, i)
+		if err != nil {
+			return o, nil, err
+		}
+		if n == 0 {
+			rest = append(rest, ws[i])
+			continue
+		}
+		i += n - 1
+	}
+	return o, rest, nil
 }
 
 func isFlagLine(t string) bool {

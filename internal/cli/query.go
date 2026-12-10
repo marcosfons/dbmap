@@ -226,7 +226,7 @@ func (s *session) plan(ctx context.Context, it item, w io.Writer) error {
 		var e *engine.Error
 		if errors.As(err, &e) {
 			cat, _ := s.catalog(ctx, t, false)
-			return errors.New(errorText(e, it.args[0]) + joinLines(hintsFor(t, cat, it.args[0], e)))
+			return errors.New(errorText(e, it.args[0]) + joinLines(hintsFor(t, s.query(it, t, it.args[0]).Role, cat, it.args[0], e)))
 		}
 		return err
 	}

@@ -111,6 +111,19 @@ func TestScript(t *testing.T) {
 	}
 }
 
+// TestScriptCommandLines checks a script line written like a command line: a quoted statement
+// after plan or wait, and flags after the command's words.
+func TestScriptCommandLines(t *testing.T) {
+	project(t)
+	var out bytes.Buffer
+	script := "wait \"SELECT count(*) AS n FROM member\" --until \">= 2\" --timeout 5s\nc organization\nfind display -x\n"
+	code := Main(nil, strings.NewReader(script), &out, &out)
+	s := out.String()
+	if code != 0 || !strings.Contains(s, "met after") || !strings.Contains(s, "== c organization") || !strings.Contains(s, "== find display") || strings.Contains(s, "find -x") {
+		t.Fatalf("exit %d:\n%s", code, s)
+	}
+}
+
 func TestUnknownWordSuggests(t *testing.T) {
 	project(t)
 	if out, code := call("fnd", "x"); code != 2 || !strings.Contains(out, "did you mean find") {
@@ -139,6 +152,12 @@ func TestHeal(t *testing.T) {
 	}
 	if fixed, _ = s.fix(ctx, tg, cat, "SELECT nam FROM crm.customer c JOIN sales.invoice i ON true", &engine.Error{Msg: `column "nam" does not exist`}); fixed != "SELECT name FROM crm.customer c JOIN sales.invoice i ON true" {
 		t.Fatalf("unqualified: %q", fixed)
+	}
+	if fixed, _ = s.fix(ctx, tg, cat, "SELECT count(*) FROM sales.invoce i", &engine.Error{Msg: `relation "sales.invoce" does not exist`}); fixed != "SELECT count(*) FROM sales.invoice i" {
+		t.Fatalf("misspelled table: %q", fixed)
+	}
+	if fixed, _ = s.fix(ctx, tg, cat, "SELECT count(*) FROM crm.invoce", &engine.Error{Msg: `relation "crm.invoce" does not exist`}); fixed != "" {
+		t.Fatalf("a near table in another schema than the one written must not rewrite: %q", fixed)
 	}
 	if fixed, _ = s.fix(ctx, tg, cat, "SELECT c.zzz FROM crm.customer c", &engine.Error{Msg: `column c.zzz does not exist`}); fixed != "" {
 		t.Fatalf("no candidate must not rewrite: %q", fixed)

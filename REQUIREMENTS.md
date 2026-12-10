@@ -34,14 +34,15 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   naming patterns (K10), schema snapshots (K7), a map of an area (K11), end-to-end runs with
   real models (N9).
 - What acts on a table (K12): `t` shows triggers, RLS and what uses it, `around` the whole of
-  it, bookkeeping triggers folded; Postgres and SQLite tried, SQL Server written but untried.
+  it, bookkeeping triggers folded; tried on Postgres, SQLite and a real SQL Server instance.
 - Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7).
 
 ## 1. Agent ergonomics (the core)
 
 - **A1 v1 [done]** One call answers one question: many items per call (names, statements split
   on `;`, a script on stdin), four at a time, printed in order under `== item`. One failing
-  item never stops the others; the exit code says if any failed.
+  item never stops the others; the exit code says if any failed. A script line may be written
+  like a command line: flags anywhere on it, the statement of `plan`, `wait` or `delta` quoted.
 - **A2 v1 [improve]** Output sized for a model: rows, cell width and characters per table are
   capped, and every cut says how to get more. Improve: timestamps print as JSON ISO
   (`2026-10-28T07:07:28.423891+00:00`), wider than needed; a zero-row result prints
@@ -60,7 +61,8 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   missing grants (what the role has), function signatures in the hint itself. Improve: partman
   `template_*` tables show up among "is a column of".
 - **A8 v1 [partial]** Self-healing reads: when a read fails on a name and exactly one fix exists
-  (one table with that name in any schema; one column of the right table a small edit away),
+  (one table with that name in any schema, else one table a small edit away, in the schema
+  written if any; one column of the right table a small edit away),
   dbmap reruns the fixed query and prints `-- ran with a → b`. Never for writes or with two
   candidates. Done for Postgres (spans from libpg_query, tested on real data); missing for
   engines without a parser (SQLite: hints only).
@@ -68,7 +70,8 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   asks for every table it needs in one call.
 - **A10 v1 [done]** Callable from any folder; finds its project itself (section 2).
 - **A11 v1 [partial]** Help is ~2.3k chars, topics one screen, `dbmap prompt` the CLAUDE.md
-  snippet (~1.7k chars). Missing: the snippet installed in the projects' CLAUDE.md files.
+  snippet (~2.4k chars), installed in the CLAUDE.md of the projects that have a `dbmap.toml`.
+  Missing: the projects without a config yet.
 - **A12 v1 [partial]** Works for small models on low effort: few verbs, forgiving parsing (SQL may
   start with `--`, env words anywhere, flags anywhere, "did you mean" for commands). Missing:
   trying it with a small model on low effort and fixing what it trips on.
@@ -252,8 +255,9 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   a real Postgres (hundreds of shared audit and sync triggers, forced RLS, pg_cron and
   TimescaleDB jobs). SQL Server: `sys.sql_expression_dependencies` with
   `dm_sql_referenced_entities` telling writes from reads, security policies, grants, msdb job
-  steps. SQLite: from the stored SQL (no parser: a write by statement shape, else a mention).
-  Missing: SQL Server tried on a real instance; event triggers, publications and column grants
+  steps; tried on a real instance, where a login without the dependency views still gets
+  triggers, policies, grants and jobs, and a note says what it could not read. SQLite: from the
+  stored SQL (no parser: a write by statement shape, else a mention). Missing: event triggers, publications and column grants
   (Postgres); jobs of a pg_cron installed in another database; dynamic SQL that builds the name
   (`format('%I', ...)`) is not found; SQLite bookkeeping found only by name or a single
   self-update.
@@ -307,7 +311,8 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   10k); wall time on engines without a server measure. Reads only.
 - **H3 v1 [done]** `stats TABLE`: Postgres size (heap, indexes), estimated rows, partitions
   folded, seq vs index scans, writes and HOT updates, live and dead rows, changes since analyze,
-  last vacuum and analyze, each index's size and scans summed over partitions, a function's
+  last vacuum and analyze, each index's size and scans summed over partitions and TimescaleDB
+  chunks (a chunk's index folds into the hypertable's by name), a function's
   calls and times; SQL Server rows, sizes, partitions, statistics date, each index's seeks,
   scans, lookups and writes since the restart, a procedure's runs.
 - **H4 v1 [partial]** `health [area|check]`: each check one read-only query with its rule,
@@ -319,7 +324,8 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   slots, sequences, cache hits, temp spills and top statements, pending restart, RLS without
   policies, login superusers, WAL archive, TimescaleDB jobs. SQL Server (10): blocking, long
   transactions, last backups, parallelism defaults, top waits, top statements by CPU, missing
-  and unused indexes, big heaps, stale statistics. Tried on three real servers (it found a
+  and unused indexes, big heaps, stale statistics; the last four read one database, which the
+  output names, and their next command keeps `-d`. Tried on three real servers (it found a
   97%-dead table, 194 GB of temp spills, a transaction open 2 days, 2 GB of unread indexes).
   Missing from docs/health.md: column types, alignment, partition coverage, chunk sizes,
   autovacuum settings, WAL rate, pg_stat_io, settings vs the machine, pg_hba and SSL, grants

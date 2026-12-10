@@ -57,7 +57,7 @@ func (s *session) heal(ctx context.Context, it item, t *config.Target, c engine.
 		return nil, nil, failure
 	}
 	cat, _ := s.catalog(ctx, t, false)
-	return nil, nil, errors.New(errorText(e, sql) + joinLines(hintsFor(t, cat, sql, e)))
+	return nil, nil, errors.New(errorText(e, sql) + joinLines(hintsFor(t, s.query(it, t, sql).Role, cat, sql, e)))
 }
 
 // fix returns sql with the one certain correction, or "" when there is none or several.
@@ -76,15 +76,19 @@ func (s *session) fix(ctx context.Context, t *config.Target, cat *catalog.Catalo
 		cands := cat.Lookup(ref.Name)
 		if len(cands) == 0 { // maybe created since the cache was written
 			if fresh, err := s.catalog(ctx, t, true); err == nil {
-				cands = fresh.Lookup(ref.Name)
+				cat, cands = fresh, fresh.Lookup(ref.Name)
 			}
+		}
+		why := "the only table named " + ref.Name
+		if len(cands) == 0 { // misspelled: the one table a small edit away
+			cands, why = cat.NearTables(ref.Qual, ref.Name), "the only table like it"
 		}
 		if len(cands) != 1 || strings.EqualFold(cands[0].FullName(), wrong) {
 			return "", ""
 		}
 		right := cands[0].FullName()
 		return splice(st.SQL, []engine.Name{*ref}, func(string) string { return right }),
-			fmt.Sprintf("%s → %s (the only table named %s)", wrong, right, ref.Name)
+			fmt.Sprintf("%s → %s (%s)", wrong, right, why)
 	}
 	if m := missingColumn.FindStringSubmatch(e.Msg); m != nil {
 		qual, name := firstNonEmpty(m[1], m[3]), firstNonEmpty(m[2], m[4], m[5])
@@ -193,7 +197,7 @@ func scope(st engine.Statement, cat *catalog.Catalog, qual string) []*catalog.Ta
 
 // hintsFor is what fixes a failed statement, from the catalog: names close to the wrong one,
 // the columns of every table the statement names and the keys that join them.
-func hintsFor(t *config.Target, cat *catalog.Catalog, sql string, e *engine.Error) []string {
+func hintsFor(t *config.Target, role string, cat *catalog.Catalog, sql string, e *engine.Error) []string {
 	var out []string
 	var st engine.Statement
 	if sts, err := engine.Parse(t.Engine, sql); err == nil && len(sts) == 1 {
@@ -284,11 +288,14 @@ func hintsFor(t *config.Target, cat *catalog.Catalog, sql string, e *engine.Erro
 	case e.Code == "42883":
 		out = append(out, "dbmap fn NAME shows the function's real signatures")
 	case e.Kind == engine.KindDenied:
-		role := "the env's login"
+		who := "the env's login"
 		if t.User != "" {
-			role = "user " + t.User
+			who = "user " + t.User
 		}
-		out = append(out, "ran as "+role+"; it lacks this privilege")
+		if role != "" { // --role or a preset's: the privilege checked was the role's
+			who += " under role " + role
+		}
+		out = append(out, "ran as "+who+"; it lacks this privilege")
 	}
 	// Every table the statement names, with its columns: enough to rewrite it without a lookup.
 	if e.Kind == engine.KindQuery && e.Code != "57014" {

@@ -141,6 +141,7 @@ type Check struct {
 	Next     string // the command that looks closer; {object} is the finding's object
 	Cannot   string // what the check cannot know, said once when it finds something
 	Needs    string // what must exist for it to run (an extension, a permission), for its skip line
+	PerDB    bool   // reads the connected database only, on a server that holds many (-d for another)
 }
 
 // Section is one titled query of a stats report.

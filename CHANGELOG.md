@@ -13,6 +13,21 @@ All notable changes to dbmap. Versions follow [Semantic Versioning](https://semv
 - `around TABLE`: all of that whole, with trigger definitions and the source they run, owner
   and grants, a view's definition, and one `dbmap fn ...` line for every user's source.
 - `fn` finds triggers (Postgres: with the function they run) and, on SQLite, views and triggers.
+- A misspelled table is healed like a column: when exactly one table is a small edit away (in
+  the schema written, if any), the query reruns with it and says so.
+- The agent prompt names `-d NAME` for another database on the same server.
+
+### Fixed
+- Script lines written like command lines: `plan -a "SELECT ..."` and `wait "..." --until ...`
+  took the quotes as SQL and swallowed the lines after; flags after a command's words
+  (`fn NAME -g PATTERN`) were read as names.
+- `stats` on a TimescaleDB hypertable listed every chunk's index; they fold into the
+  hypertable's index.
+- SQL Server `t`/`around`: a login without access to the dependency views lost the triggers,
+  policies and jobs too; now only what uses the table is missing, with a note.
+- SQL Server `health`: the per-database checks say which database they read, and their next
+  command keeps `-d`.
+- A permission error under `--role` or a preset names the role the query ran under.
 
 ## [0.2.0] - 2026-12-06
 

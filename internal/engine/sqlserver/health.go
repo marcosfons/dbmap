@@ -72,7 +72,7 @@ CROSS APPLY sys.dm_exec_sql_text(s.sql_handle) t
 OUTER APPLY (SELECT value FROM sys.dm_exec_plan_attributes(s.plan_handle) WHERE attribute = 'dbid') pa -- ad hoc text has no dbid of its own
 ORDER BY s.total_worker_time DESC`},
 
-	{ID: "missing-index", Area: "indexes", Next: "dbmap stats {object}",
+	{ID: "missing-index", Area: "indexes", PerDB: true, Next: "dbmap stats {object}",
 		Cannot: "the server's suggestions since the last restart; it never weighs the cost of writes",
 		SQL: `
 SELECT TOP 10 'warn', CONCAT(OBJECT_SCHEMA_NAME(d.object_id, d.database_id), '.', OBJECT_NAME(d.object_id, d.database_id)),
@@ -85,7 +85,7 @@ JOIN sys.dm_db_missing_index_group_stats s ON s.group_handle = g.index_group_han
 WHERE d.database_id = DB_ID() AND s.user_seeks + s.user_scans > 100
 ORDER BY s.avg_total_user_cost * s.avg_user_impact * (s.user_seeks + s.user_scans) DESC`},
 
-	{ID: "unused-index", Area: "indexes", Next: "dbmap stats {object}",
+	{ID: "unused-index", Area: "indexes", PerDB: true, Next: "dbmap stats {object}",
 		Cannot: "usage counts since the last restart; an index used by a monthly job looks unused",
 		SQL: `
 DECLARE @u TABLE (object_id int, index_id int, reads bigint, writes bigint); -- read the usage DMV once, not per index
@@ -103,13 +103,13 @@ FROM unused x CROSS APPLY (SELECT SUM(ps.reserved_page_count) AS pages FROM sys.
 WHERE z.pages * 8 / 1024 >= 10
 ORDER BY z.pages DESC`},
 
-	{ID: "big-heaps", Area: "tables", Next: "dbmap t {object}", SQL: `
+	{ID: "big-heaps", Area: "tables", PerDB: true, Next: "dbmap t {object}", SQL: `
 SELECT TOP 10 'warn', CONCAT(OBJECT_SCHEMA_NAME(p.object_id), '.', OBJECT_NAME(p.object_id)), CONCAT(SUM(p.rows), ' rows'),
        'a heap (no clustered index): lookups scan, deletes leave space behind'
 FROM sys.partitions p WHERE p.index_id = 0 AND OBJECTPROPERTY(p.object_id, 'IsUserTable') = 1
 GROUP BY p.object_id HAVING SUM(p.rows) > 1000000 ORDER BY SUM(p.rows) DESC`},
 
-	{ID: "stale-statistics", Area: "maintenance", Next: "dbmap stats {object}", SQL: `
+	{ID: "stale-statistics", Area: "maintenance", PerDB: true, Next: "dbmap stats {object}", SQL: `
 SELECT TOP 10 'warn', CONCAT(OBJECT_SCHEMA_NAME(s.object_id), '.', OBJECT_NAME(s.object_id)),
        CONCAT(sp.modification_counter, ' rows changed'),
        CONCAT('statistics ', s.name, ' updated ', COALESCE(CONVERT(varchar(10), sp.last_updated, 120), 'never'), ' over ', sp.rows, ' rows')

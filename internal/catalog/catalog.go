@@ -102,6 +102,22 @@ func (c *Catalog) Lookup(name string) []*Table {
 	return out
 }
 
+// NearTables lists the tables a small edit away from a misspelled name, in schema when one is
+// given: the same rule Near applies to columns, never a name that only contains the other.
+func (c *Catalog) NearTables(schema, name string) []*Table {
+	schema, name = strings.ToLower(schema), strings.ToLower(name)
+	var out []*Table
+	for _, t := range c.Tables {
+		if schema != "" && strings.ToLower(t.Schema) != schema {
+			continue
+		}
+		if Distance(strings.ToLower(t.Name), name) <= max(1, len(name)/4) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // Like lists tables whose name contains part (or part contains it), closest first.
 func (c *Catalog) Like(part string, max int) []*Table {
 	part = strings.ToLower(part)

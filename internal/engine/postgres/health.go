@@ -196,13 +196,19 @@ SELECT pg_size_pretty(sum(pg_total_relation_size(p.relid))) AS total, pg_size_pr
   max(greatest(s.last_vacuum, s.last_autovacuum))::timestamp(0) AS last_vacuum, max(greatest(s.last_analyze, s.last_autoanalyze))::timestamp(0) AS last_analyze
 FROM parts p JOIN pg_class c ON c.oid = p.relid LEFT JOIN pg_stat_user_tables s ON s.relid = p.relid
 HAVING (SELECT oid FROM t) IS NOT NULL`},
+		// A partition's index is attached to its parent's (pg_inherits); a TimescaleDB chunk's is
+		// not, and is named after the chunk and the parent's index: both fold into the parent's.
 		{Title: "indexes (partitions folded)", SQL: `
-WITH t AS (SELECT to_regclass(` + lit + `) AS oid)
-SELECT coalesce(pi.inhparent, s.indexrelid)::regclass::text AS index, pg_size_pretty(sum(pg_relation_size(s.indexrelid))) AS size,
+WITH t AS (SELECT c.oid, n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = to_regclass(` + lit + `))
+SELECT coalesce(pi.inhparent,
+    CASE WHEN s.relid <> t.oid AND left(s.indexrelname, length(s.relname) + 1) = s.relname || '_'
+      THEN to_regclass(format('%I.%I', t.nspname, substr(s.indexrelname, length(s.relname) + 2))) END,
+    s.indexrelid)::regclass::text AS index,
+  pg_size_pretty(sum(pg_relation_size(s.indexrelid))) AS size,
   sum(s.idx_scan) AS scans, sum(s.idx_tup_read) AS rows_read, bool_or(i.indisunique) AS uniq
-FROM pg_stat_user_indexes s JOIN pg_index i ON i.indexrelid = s.indexrelid
+FROM t, pg_stat_user_indexes s JOIN pg_index i ON i.indexrelid = s.indexrelid
 LEFT JOIN pg_inherits pi ON pi.inhrelid = s.indexrelid
-WHERE s.relid = (SELECT oid FROM t) OR s.relid IN (SELECT inhrelid FROM pg_inherits, t WHERE inhparent = t.oid)
+WHERE s.relid = t.oid OR s.relid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = t.oid)
 GROUP BY 1 ORDER BY sum(pg_relation_size(s.indexrelid)) DESC`},
 		{Title: "function", SQL: `
 SELECT f.funcid::regprocedure::text AS function, f.calls, round(f.total_time::numeric, 1) AS total_ms,
