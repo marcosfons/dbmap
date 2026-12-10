@@ -12,7 +12,7 @@ import (
 var (
 	commands = map[string]bool{"t": true, "c": true, "around": true, "find": true, "fn": true, "plan": true, "wait": true, "delta": true,
 		"try": true, "mig": true, "where": true, "ping": true, "notes": true, "mean": true, "refresh": true, "h": true, "queries": true,
-		"health": true, "stats": true, "bench": true, "learn": true}
+		"health": true, "stats": true, "bench": true, "learn": true, "server": true}
 	noArgs  = map[string]bool{"mig": true, "where": true, "ping": true, "refresh": true}
 	takeSQL = map[string]bool{"plan": true, "wait": true, "delta": true}
 	perArg  = map[string]bool{"t": true, "around": true, "find": true, "fn": true, "stats": true}
@@ -97,7 +97,7 @@ func (s *session) itemsFromWords(words []string, o opts, db, env, user string) (
 	}
 	flush()
 	for _, it := range items {
-		if len(it.args) == 0 && !noArgs[it.cmd] && it.cmd != "notes" && it.cmd != "h" && it.cmd != "queries" && it.cmd != "health" {
+		if len(it.args) == 0 && !noArgs[it.cmd] && it.cmd != "notes" && it.cmd != "h" && it.cmd != "queries" && it.cmd != "health" && it.cmd != "server" {
 			return nil, usagef("%s needs %s (dbmap help %s)", it.cmd, argName[it.cmd], it.cmd)
 		}
 	}

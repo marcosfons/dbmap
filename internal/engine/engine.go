@@ -53,6 +53,49 @@ type Routines interface {
 	Routine(ctx context.Context, name string) ([]string, error) // one definition per overload
 }
 
+// Serverer is an engine that describes its server in one call: version, settings, extensions and
+// what the login may do.
+type Serverer interface {
+	Server(ctx context.Context, pattern string) (*Server, error)
+}
+
+// Server is what Serverer returns. Settings are the key ones and every one changed from its
+// default, or those whose name matches the pattern.
+type Server struct {
+	Version    string      `json:"version"`
+	Login      string      `json:"login"`  // the login and the attributes that decide what it sees
+	Hidden     string      `json:"hidden"` // what the login cannot read, empty when it reads all
+	Settings   []Setting   `json:"settings"`
+	Extensions []Extension `json:"extensions"`
+}
+
+type Setting struct {
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	Source  string `json:"source"`  // default, configuration file, command line...
+	Restart bool   `json:"restart"` // changed, waits for a restart
+}
+
+type Extension struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Latest  string `json:"latest"` // the version the server could update to
+	Schema  string `json:"schema"`
+}
+
+// Mentioner is an engine that finds the functions, procedures, views, triggers and row-level
+// policies whose source matches a pattern: where a column or a value is used, which a name lookup cannot tell.
+type Mentioner interface {
+	Mentions(ctx context.Context, pattern string) ([]Mention, error)
+}
+
+// Mention is one routine or view whose source matched, with its whole source.
+type Mention struct {
+	Name   string `json:"name"` // schema.name, with the arguments for a routine
+	Kind   string `json:"kind"` // function, procedure, view, trigger, policy
+	Source string `json:"source"`
+}
+
 // Surrounder is an engine that tells what acts on a relation besides its columns: what a write
 // to it sets off (triggers, rules, keys that cascade), who sees which rows (row-level security,
 // grants), and the views, routines and jobs that read or write it.

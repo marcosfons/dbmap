@@ -23,7 +23,7 @@ import (
 )
 
 // Version is printed by `dbmap version`.
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 // Exit codes: an item failed, the call was wrong, a route is down (the person must act).
 const (
@@ -280,7 +280,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return 0, nil
 		case "version":
 			fmt.Fprintln(stdout, "dbmap "+Version)
+			if st := readUpdate(); newer(st.Latest, Version) {
+				fmt.Fprintf(stdout, "dbmap %s is out: dbmap update\n", st.Latest)
+			}
 			return 0, nil
+		case "update":
+			return update(ctx, words[1:], stdout)
 		}
 	}
 	script := ""
@@ -393,6 +398,9 @@ func (s *session) runItems(ctx context.Context, items []item, stdout io.Writer) 
 	if notes := s.pendingNotes(); notes != "" && !machine {
 		out.WriteString(notes)
 	}
+	if note := updateNote() + promptNote(s.p); note != "" && !machine {
+		out.WriteString(note)
+	}
 	if !machine {
 		fmt.Fprintf(&out, "(dbmap: %s, read it whole)\n", render.Size(out.Len()+30))
 	}
@@ -475,7 +483,7 @@ func kindName(k engine.Kind) string {
 
 // dbCommands reach a database; the others answer from the project and cache.
 var dbCommands = map[string]bool{"sql": true, "saved": true, "health": true, "stats": true, "bench": true, "t": true, "c": true, "around": true, "find": true, "fn": true, "plan": true, "try": true,
-	"wait": true, "delta": true, "mig": true, "ping": true, "refresh": true}
+	"wait": true, "delta": true, "mig": true, "ping": true, "refresh": true, "server": true}
 
 func (s *session) dispatch(ctx context.Context, it item, r *result) error {
 	w := &r.out
@@ -516,6 +524,8 @@ func (s *session) dispatch(ctx context.Context, it item, r *result) error {
 		return s.learn(it, w)
 	case "health":
 		return s.health(ctx, it, w)
+	case "server":
+		return s.server(ctx, it, w)
 	case "stats":
 		return s.stats(ctx, it, w)
 	case "bench":

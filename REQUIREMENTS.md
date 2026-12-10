@@ -20,7 +20,7 @@ Releases before v1 is complete are 0.x (0.1.0 is the first).
 it works (what is missing follows), **[improve]** works but is bad in a way that matters,
 **[missing]** not started.
 
-## Where it stands (0.2.0)
+## Where it stands (0.3.0)
 
 - Built: projects and discovery, config and secrets, routes (tunnel, exec, NetBird and custom
   checks, diagnosis), Postgres (pgx, psql over ssh, libpg_query) and SQLite, safe reads,
@@ -35,7 +35,9 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   real models (N9).
 - What acts on a table (K12): `t` shows triggers, RLS and what uses it, `around` the whole of
   it, bookkeeping triggers folded; tried on Postgres, SQLite and a real SQL Server instance.
-- Known bad: timestamps print as wide ISO JSON (A2); hints include partman template tables (A7).
+- Known bad: timestamps print as wide ISO JSON (A2).
+- 0.3.0: where a name is used in code (K13), the server in one call (K14), "hidden" told from
+  "none" under RLS (A17), updates and stale agent instructions (P13).
 
 ## 1. Agent ergonomics (the core)
 
@@ -85,6 +87,9 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   `name-2.ext`.
 ## 2. Projects, discovery and configuration
 
+- **A17 v1 [done]** An empty answer under row-level security says so (Postgres): the tables whose
+  policies apply to the role the query ran as, and whether a session setting was set, so an agent
+  tells "hidden" from "none" before answering.
 - **P1 v1 [done]** One binary, many projects. A project is a folder with `dbmap.toml`
   ([docs/config.md](docs/config.md)).
 - **P2 v1 [done]** Resolution: `-P name|path` / `DBMAP_PROJECT`; otherwise the project whose root or
@@ -110,6 +115,9 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - **P12 v1 [done]** `port` takes a number or `${VAR}` from an env file, like every other key.
 - **P10 v1 [partial]** `dbmap where` prints project, databases, envs, routes, access. Missing:
   `dbmap config check` (validate every env, its env files and variables, without connecting).
+- **P13 v1 [done]** Updates: `dbmap update` (a `go install` binary or a clone), a daily
+  background check that ends one answer a day with "X is out", and a note when a CLAUDE.md or
+  AGENTS.md of the project holds an older `dbmap prompt` than this binary's (its marker line).
 - **P11 v2 [missing]** `dbmap init` writes a commented `dbmap.toml` (from a `.env` when there is one).
 
 ## 3. Reaching the database (routes and preflight)
@@ -264,6 +272,12 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
 - **K11 v1 [missing]** A map of an area in one call (q.ts `map`): each table of a schema on one
   line with rows, size, indexes and what it is; a table with what points at it and what it
   points at; `--sample` 3 rows of each.
+
+- **K13 v1 [done]** Where a name is used in code: `find` also searches the source of functions,
+  procedures, views, triggers and row-level policies (Postgres), each hit with its line numbers,
+  so an agent never greps schema files or reads every body to find a column's users.
+- **K14 v1 [partial]** The server in one call (`server [PATTERN]`): version, the login's rights,
+  key and changed settings, extensions. Postgres only; SQL Server missing.
 
 ## 7. Saved queries
 

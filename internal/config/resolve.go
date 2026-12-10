@@ -46,6 +46,43 @@ func readRegistry() registry {
 	return r
 }
 
+// liveEntries is the registry without projects whose dbmap.toml is gone (moved or deleted): such
+// an entry would claim its old scope and fail every call there. They are pruned from the file.
+func liveEntries() []regEntry {
+	r := readRegistry()
+	live := make([]regEntry, 0, len(r.Project))
+	for _, e := range r.Project {
+		if _, err := os.Stat(filepath.Join(e.Root, FileName)); err == nil {
+			live = append(live, e)
+		}
+	}
+	if len(live) < len(r.Project) {
+		_ = pruneRegistry()
+	}
+	return live
+}
+
+func pruneRegistry() error {
+	unlock, err := Lock(registryPath())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	r := readRegistry()
+	kept := r.Project[:0]
+	for _, e := range r.Project {
+		if _, err := os.Stat(filepath.Join(e.Root, FileName)); err == nil {
+			kept = append(kept, e)
+		}
+	}
+	r.Project = kept
+	var b strings.Builder
+	if err := toml.NewEncoder(&b).Encode(r); err != nil {
+		return err
+	}
+	return WriteAtomic(registryPath(), []byte(b.String()))
+}
+
 // Register records p, or updates its entry when name or scope changed. Errors are ignored by
 // callers on purpose: the registry speeds discovery up, it never decides a query.
 func Register(p *Project) error {
@@ -109,7 +146,7 @@ func findExplicit(name string) (*Project, error) {
 		return Load(abs)
 	}
 	var names []string
-	for _, e := range readRegistry().Project {
+	for _, e := range liveEntries() {
 		if e.Name == name {
 			return Load(e.Root)
 		}
@@ -121,7 +158,7 @@ func findExplicit(name string) (*Project, error) {
 // findByScope picks the registered project whose root or scope folder is the deepest ancestor
 // of cwd (or cwd itself). Two at the same depth are ambiguous and named.
 func findByScope(cwd string, near *Project) (*Project, error) {
-	entries := readRegistry().Project
+	entries := liveEntries()
 	if near != nil {
 		entries = append(entries, regEntry{Name: near.Name, Root: near.Root, Scope: near.Scope})
 	}

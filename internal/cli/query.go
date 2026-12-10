@@ -98,6 +98,13 @@ func (s *session) sql(ctx context.Context, it item, r *result) error {
 		render.Result(&r.out, set, renderOpts(it.o))
 		r.meta.rows += len(set.Rows)
 	}
+	if note := s.rlsNote(ctx, c, it, t, sts, res); note != "" {
+		if renderOpts(it.o).Machine() {
+			fmt.Fprintln(os.Stderr, note)
+		} else {
+			fmt.Fprintln(&r.out, note)
+		}
+	}
 	if res.Took >= time.Second {
 		note := fmt.Sprintf("-- %.1f s on %s; dbmap plan -a -s \"<it>\" shows where the time goes", res.Took.Seconds(), t.ID())
 		if renderOpts(it.o).Machine() {
@@ -108,6 +115,66 @@ func (s *session) sql(ctx context.Context, it item, r *result) error {
 	}
 	return nil
 }
+
+// rlsNote explains an empty answer that row-level security may have caused: on Postgres, when the
+// query read nothing (no rows, or one row of zeros and nulls) from a table whose policies apply to
+// the role it ran as. Without it an agent reads "0" as "there is none".
+func (s *session) rlsNote(ctx context.Context, c engine.Conn, it item, t *config.Target, sts []engine.Statement, res *engine.Result) string {
+	if t.Engine != "postgres" || len(sts) != 1 || len(res.Sets) > 0 || !emptyish(res) || len(sts[0].Tables) == 0 {
+		return ""
+	}
+	var regs []string
+	for _, n := range sts[0].Tables {
+		name := n.Name
+		if n.Qual != "" {
+			name = n.Qual + "." + n.Name
+		}
+		regs = append(regs, "to_regclass("+sqlLit(name)+")")
+	}
+	q := s.query(it, t, `SELECT coalesce(string_agg(c.oid::regclass::text, ', '), '') || '|' || current_user FROM pg_class c
+ WHERE c.oid IN (`+strings.Join(regs, ", ")+`) AND c.relrowsecurity
+   AND NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user)`)
+	q.Limit = 1
+	got, err := c.Read(ctx, q)
+	if err != nil || len(got.Rows) == 0 {
+		return ""
+	}
+	tables, role, _ := strings.Cut(fmt.Sprint(got.Rows[0][0]), "|")
+	if tables == "" {
+		return ""
+	}
+	note := fmt.Sprintf("-- nothing found, and row-level security filters %s for %s: its policies may hide every row.", tables, role)
+	if len(q.Settings) == 0 {
+		note += " No session setting is set, which a policy that reads one treats as no access."
+	}
+	return note + " To tell \"none\" from \"hidden\": the same query as a login that bypasses RLS, or with what the policy reads (--set, or a preset with --as)."
+}
+
+// emptyish is no rows, or one row whose values are all zero, false or null (a count of nothing).
+func emptyish(r *engine.Result) bool {
+	if len(r.Rows) == 0 {
+		return true
+	}
+	if len(r.Rows) > 1 {
+		return false
+	}
+	for _, v := range r.Rows[0] {
+		switch x := v.(type) {
+		case nil:
+		case bool:
+			if x {
+				return false
+			}
+		default:
+			if s := fmt.Sprint(x); s != "0" && s != "0.0" && s != "" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func sqlLit(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 // write checks a write against the env and the flags, then runs it in one transaction:
 // committed, or rolled back for try.

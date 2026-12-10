@@ -38,4 +38,6 @@ FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND NOT c.relispartition
   AND n.nspname NOT IN ('pg_catalog', 'information_schema')
   AND n.nspname !~ '^(pg_toast|pg_temp|_timescaledb|timescaledb_)'
+  -- pg_partman's template tables copy each partitioned table's columns: noise in find and hints
+  AND NOT (c.relname LIKE 'template\_%' AND n.oid IN (SELECT extnamespace FROM pg_extension WHERE extname = 'pg_partman'))
 ) t`

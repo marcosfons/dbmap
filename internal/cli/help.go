@@ -2,6 +2,7 @@ package cli
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -14,16 +15,18 @@ Run from any folder: the project is found from where you are (dbmap where shows 
   dbmap t sales.invoice           a table whole: columns, keys, triggers, RLS, what uses it;  t sales: a schema
   dbmap around sales.invoice      what a write sets off and what uses it, whole: triggers with their source,
                                   policies, grants, cascades, views/functions/jobs that write or read it
-  dbmap find customer             tables and columns named like it (regex)
+  dbmap find customer             tables and columns named like it (regex), and the functions, views,
+                                  triggers and RLS policies whose source uses it, with line numbers
   dbmap fn sales.close_invoice sales.open_invoice -g update   functions, views, triggers; -g matching lines
   dbmap plan -a -s "SELECT ..."   where the time goes (-a runs it, -s summary, --full raw)
   dbmap health [area]             first-glance checks: findings, the number, the next command
+  dbmap server [PATTERN]          version, your login's rights, key and changed settings, extensions
   dbmap stats TABLE | bench "A" "B" -r 5   server counters / variants compared by server time
   dbmap wait "SELECT ..." --until ">= 10" --every 5s --timeout 90s     no sleep loops
   dbmap delta "SELECT ..." --after 30s   how the numbers moved
   dbmap try file.sql | dbmap try "UPDATE ..."   runs in a transaction that always rolls back
   dbmap NAME k=v                  a saved query (queries/NAME.sql); dbmap queries [WORD] lists them
-  dbmap mig | where | ping | notes [db] | h [failed|slow]
+  dbmap mig | where | ping | notes [db] | h [failed|slow] | version | update
   dbmap mean sales.invoice.status "1 open, 2 paid, 9 void"   record a meaning real rows confirmed
   dbmap learn "payment has duplicate rows per invoice (checked: ...)"   a finding for next time
 
@@ -117,7 +120,12 @@ func help(args []string) string {
 }
 
 // prompt is the snippet for a CLAUDE.md: enough to use dbmap without reading its help.
-const prompt = `## Databases: dbmap
+// promptVersion goes up whenever the prompt below changes, so a project's copy can be told stale.
+const promptVersion = 2
+
+var prompt = `## Databases: dbmap
+
+<!-- dbmap prompt ` + strconv.Itoa(promptVersion) + `: dbmap prompt prints the current one -->
 
 ` + "`dbmap`" + ` reaches this project's databases from any folder. Output is sized for you: read it
 whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
@@ -132,7 +140,11 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
   ` + "`dbmap where`" + ` shows databases, envs, routes, logins, presets (` + "`--as NAME=V`" + `: login, role and
   settings, e.g. what one tenant sees) and which are read only or production.
 - Look up: ` + "`dbmap c TABLE [col...]`" + ` columns (→ marks foreign keys: ask for every table you need
-  in one call), ` + "`dbmap t TABLE`" + ` whole table, ` + "`dbmap find PATTERN`" + `, ` + "`dbmap fn NAME... -g PATTERN`" + `.
+  in one call), ` + "`dbmap t TABLE`" + ` whole table, ` + "`dbmap fn NAME... -g PATTERN`" + `. Where a name is used:
+  ` + "`dbmap find PATTERN`" + ` (tables, columns, and every function, view, trigger and policy whose source has
+  it). The server, your login's rights and the extensions: ` + "`dbmap server [PATTERN]`" + `.
+- "nothing found" under row-level security may mean hidden, not none: dbmap says so under the
+  result; check as a login that bypasses RLS or with the tenant set before answering "none".
 - Before changing rows, or to find the logic around a table: ` + "`dbmap around TABLE`" + ` (triggers and what
   they run, RLS policies, cascades, views, functions and jobs that write or read it).
 - Waiting: ` + "`dbmap wait \"SELECT ...\" --until \">= 10\"`" + ` (or --change, --stable 3; --timeout 90s),
@@ -143,6 +155,7 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
 - Notes of a database print the first time you touch it; ` + "`dbmap notes NAME`" + ` reprints them. When a
   query against real rows confirms what a column means, record it: ` + "`dbmap mean t.col \"...\"`" + `; a
   trap or convention you found: ` + "`dbmap learn \"... (checked: how)\"`" + `.
+- A line "dbmap X is out": tell the person (` + "`dbmap update`" + `); do not update in the middle of a task.
 - Exit 3 "CANNOT REACH": the VPN/route is down. Stop and ask the user to fix it; do not retry.
   A "person:" line means they already answered an on-screen alert: follow what it says.
 - Saved queries: ` + "`dbmap queries [WORD]`" + ` lists them; ` + "`dbmap NAME k=v`" + ` runs one. ` + "`-o FILE`" + ` puts every

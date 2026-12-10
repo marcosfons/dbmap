@@ -5,7 +5,21 @@ All notable changes to dbmap. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
+- `find PATTERN` also searches the source of every function, procedure, view, trigger and
+  row-level policy (Postgres) and lists where the name is used, with line numbers.
+- `server [PATTERN]`: the version, the login and what it may read (superuser, bypasses RLS, reads
+  all data and settings), the key settings and every one changed from its default (or those
+  named like the pattern), and the extensions with the versions they could update to.
+- A query that finds nothing on a table whose row-level security applies to the role it ran as
+  says so, and whether a session setting was set: "none" and "hidden" no longer look the same.
+- `dbmap update` replaces the binary with the latest release (a clone pulls and builds), and
+  removes older copies from Go's module cache. A daily background check ends an answer with a
+  line when a release is out (`DBMAP_UPDATE_CHECK=off` turns it off); `version` shows it too.
+- `dbmap prompt` carries a version line; once a day an answer names the project's CLAUDE.md or
+  AGENTS.md files that hold an older one, so agent instructions do not go stale after an update.
 - `t TABLE` shows what acts on it: triggers (bookkeeping ones like updated_at stamps, audit
   trails and functions shared by many tables folded into one line), rules, RLS and its policies,
   keys that cascade from it, what a view reads, and the views, functions, trigger functions
@@ -28,6 +42,10 @@ All notable changes to dbmap. Versions follow [Semantic Versioning](https://semv
 - SQL Server `health`: the per-database checks say which database they read, and their next
   command keeps `-d`.
 - A permission error under `--role` or a preset names the role the query ran under.
+- A project whose dbmap.toml moved (or was deleted) left its registry entry claiming the old
+  scope, and every call there failed to open the missing file; such entries are now skipped and
+  pruned.
+- pg_partman's template tables no longer show in `find` and the hints.
 
 ## [0.2.0] - 2026-12-06
 

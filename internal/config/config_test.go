@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,5 +175,37 @@ set = { "app.org" = ":org", "app.person" = ":person", "app.channel" = "web" }
 	write(t, filepath.Join(dir, FileName), "[db.a]\nengine = \"sqlite\"\n[db.a.env.x]\npath = \"a\"\n[db.a.as.t]\nset = { \"x.y\" = \":org\" }\n")
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), ":org") {
 		t.Fatalf("a setting from an undeclared param: %v", err)
+	}
+}
+
+// TestMovedProject: a dbmap.toml moved to another folder of the same project must not leave its
+// old registry entry claiming the scope (every call there failed to open the missing file).
+func TestMovedProject(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("DBMAP_HOME", filepath.Join(home, "dbmap"))
+	root := filepath.Join(home, "work", "acme")
+	cfg := "name = \"acme\"\nscope = [%q]\n[db.a]\nengine = \"sqlite\"\n[db.a.env.x]\npath = \"a\"\n"
+	write(t, filepath.Join(root, FileName), fmt.Sprintf(cfg, "."))
+	if _, err := Find(root, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, FileName)); err != nil {
+		t.Fatal(err)
+	}
+	dba := filepath.Join(root, "database", "dba")
+	write(t, filepath.Join(dba, FileName), fmt.Sprintf(cfg, "../.."))
+	if _, err := Find(dba, ""); err != nil {
+		t.Fatal(err)
+	}
+	api := filepath.Join(root, "api")
+	_ = os.MkdirAll(api, 0o755)
+	p, err := Find(api, "")
+	if err != nil || p.Root != dba {
+		t.Fatalf("want the moved project at %s, got %v %v", dba, p, err)
+	}
+	for _, e := range readRegistry().Project {
+		if e.Root == root {
+			t.Error("the entry whose dbmap.toml is gone must leave the registry")
+		}
 	}
 }

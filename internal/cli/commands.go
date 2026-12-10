@@ -279,8 +279,9 @@ func (s *session) find(ctx context.Context, it item, w io.Writer) error {
 			}
 		}
 	}
-	if len(tables)+len(cols) == 0 {
-		fmt.Fprintf(w, "nothing in %s named like %s (%d relations searched)\n", t.ID(), it.args[0], len(cat.Tables))
+	used := s.mentions(ctx, t, it.args[0], re)
+	if len(tables)+len(cols)+len(used) == 0 {
+		fmt.Fprintf(w, "nothing in %s named like %s (%d relations and the source of every function and view searched)\n", t.ID(), it.args[0], len(cat.Tables))
 	}
 	if len(tables) > 0 {
 		fmt.Fprintf(w, "tables (%d):\n  %s\n", len(tables), strings.Join(first(tables, 40), "\n  "))
@@ -288,13 +289,52 @@ func (s *session) find(ctx context.Context, it item, w io.Writer) error {
 	if len(cols) > 0 {
 		fmt.Fprintf(w, "columns (%d):\n  %s\n", len(cols), strings.Join(first(cols, 60), "\n  "))
 	}
-	if len(tables) > 40 || len(cols) > 60 {
+	if len(used) > 0 {
+		fmt.Fprintf(w, "used in the source of (%d):\n  %s\n", len(used), strings.Join(first(used, 30), "\n  "))
+	}
+	if len(tables) > 40 || len(cols) > 60 || len(used) > 30 {
 		fmt.Fprintln(w, "(cut: a narrower pattern, like ^name$ or schema\\.name)")
 	}
 	if label != "" {
 		fmt.Fprintln(w, label)
 	}
 	return nil
+}
+
+// mentions lists the functions, views, triggers and policies whose source matches, each with its first matching lines
+// and their numbers, so a column's users are found without reading every body. An engine without
+// the ability, or a failed search, adds nothing: find still answers from the catalog.
+func (s *session) mentions(ctx context.Context, t *config.Target, pattern string, re *regexp.Regexp) []string {
+	c, err := s.conn(ctx, t)
+	if err != nil {
+		return nil
+	}
+	m, ok := c.(engine.Mentioner)
+	if !ok {
+		return nil
+	}
+	found, err := m.Mentions(ctx, pattern)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, f := range found {
+		var hits []string
+		for n, l := range strings.Split(f.Source, "\n") {
+			if re.MatchString(l) {
+				hits = append(hits, fmt.Sprintf("%d: %s", n+1, render.Cut(strings.TrimSpace(l), 120)))
+			}
+		}
+		more := ""
+		if len(hits) > 2 {
+			more = fmt.Sprintf(" (+%d lines)", len(hits)-2)
+		}
+		out = append(out, fmt.Sprintf("%s %s  %s%s", f.Kind, f.Name, strings.Join(first(hits, 2), " | "), more))
+	}
+	if len(out) > 0 {
+		out = append(out, "(dbmap fn NAME -g PATTERN shows every matching line of one)")
+	}
+	return out
 }
 
 // routine prints functions and views by name; -g keeps only the lines matching a pattern, with

@@ -103,7 +103,11 @@ git clone https://github.com/marcosfons/dbmap.git
 cd dbmap && make install    # builds ./dbmap and links it into ~/.local/bin
 ```
 
-Update with `go install` again, or `git pull && make build`. To remove it, delete the binary (or
+Update with `dbmap update`: a binary from `go install` installs the new release in the same folder
+and removes the older copies Go keeps in its module cache; one built in a clone pulls and builds
+there. Once a day dbmap asks GitHub for the latest release in the background (the call never
+waits for it) and, when one is out, ends an answer with a line saying so, at most once a day;
+`DBMAP_UPDATE_CHECK=off` turns that off. To remove dbmap, delete the binary (or
 `make uninstall`) and `rm -rf ~/.cache/dbmap ~/.config/dbmap ~/.local/state/dbmap`.
 
 ## Set up a project

@@ -276,6 +276,86 @@ SELECT pg_get_triggerdef(t.oid, true) || E';\n\n' || pg_get_functiondef(t.tgfoid
 	return defs, json.Unmarshal([]byte(js), &defs)
 }
 
+// Mentions searches the source of user functions, procedures and views (not those of extensions),
+// trigger definitions and row-level policies, with the pattern as a case-insensitive regex.
+func (c *conn) Mentions(ctx context.Context, pattern string) ([]engine.Mention, error) {
+	pat := quoteLit(pattern)
+	sql := fmt.Sprintf(`SELECT coalesce(json_agg(m ORDER BY m.name), '[]')::text FROM (
+SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS name,
+       CASE p.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END AS kind, p.prosrc AS source
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE p.prokind IN ('f', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+   AND p.prosrc ~* %[1]s
+UNION ALL
+SELECT n.nspname || '.' || c.relname, CASE c.relkind WHEN 'm' THEN 'materialized view' ELSE 'view' END, pg_get_viewdef(c.oid, true)
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind IN ('v', 'm') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+   AND pg_get_viewdef(c.oid, true) ~* %[1]s
+UNION ALL
+SELECT n.nspname || '.' || c.relname || ' ' || t.tgname, 'trigger', pg_get_triggerdef(t.oid, true)
+  FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE NOT t.tgisinternal AND pg_get_triggerdef(t.oid, true) ~* %[1]s
+UNION ALL
+SELECT n.nspname || '.' || c.relname || ' ' || p.polname, 'policy',
+       concat_ws(E'\n', 'USING ' || pg_get_expr(p.polqual, p.polrelid), 'WITH CHECK ' || pg_get_expr(p.polwithcheck, p.polrelid))
+  FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE concat_ws(E'\n', pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) ~* %[1]s) m`, pat)
+	js, err := c.value(ctx, sql)
+	if err != nil || js == "" {
+		return nil, err
+	}
+	var ms []engine.Mention
+	return ms, json.Unmarshal([]byte(js), &ms)
+}
+
+// keySettings are shown even at their default: the ones a question about memory, connections,
+// writes, timeouts or plans starts from.
+var keySettings = []string{"max_connections", "shared_buffers", "effective_cache_size", "work_mem", "maintenance_work_mem",
+	"max_worker_processes", "max_parallel_workers", "max_parallel_workers_per_gather", "random_page_cost",
+	"effective_io_concurrency", "wal_level", "max_wal_size", "checkpoint_timeout", "synchronous_commit", "autovacuum",
+	"statement_timeout", "lock_timeout", "idle_in_transaction_session_timeout", "TimeZone", "shared_preload_libraries", "jit",
+	"default_transaction_read_only", "track_io_timing", "log_min_duration_statement", "max_locks_per_transaction"}
+
+// Server reads pg_settings (which shows a login without pg_read_all_settings only what it may
+// read), the extensions and the login's attributes in one statement.
+func (c *conn) Server(ctx context.Context, pattern string) (*engine.Server, error) {
+	filter := "source NOT IN ('default', 'override', 'client', 'session') OR name IN ("
+	for i, k := range keySettings {
+		if i > 0 {
+			filter += ", "
+		}
+		filter += quoteLit(k)
+	}
+	filter += ")"
+	if pattern != "" {
+		filter = "name ~* " + quoteLit(pattern)
+	}
+	sql := fmt.Sprintf(`SELECT json_build_object(
+ 'version', version(),
+ 'login', (SELECT format('%%s: superuser %%s, bypasses RLS %%s, reads all data %%s, reads all settings %%s', current_user,
+     CASE WHEN rolsuper THEN 'yes' ELSE 'no' END, CASE WHEN rolbypassrls THEN 'yes' ELSE 'no' END,
+     CASE WHEN pg_has_role(current_user, 'pg_read_all_data', 'MEMBER') THEN 'yes' ELSE 'no' END,
+     CASE WHEN rolsuper OR pg_has_role(current_user, 'pg_read_all_settings', 'MEMBER') THEN 'yes' ELSE 'no' END)
+   FROM pg_roles WHERE rolname = current_user),
+ 'hidden', (SELECT CASE WHEN rolsuper OR pg_has_role(current_user, 'pg_read_all_settings', 'MEMBER') THEN ''
+     ELSE 'settings only a superuser or pg_read_all_settings may read (data_directory, config_file, ...) are left out' END
+   FROM pg_roles WHERE rolname = current_user),
+ 'settings', coalesce((SELECT json_agg(json_build_object('name', name, 'value', current_setting(name), 'source', source,
+     'restart', pending_restart) ORDER BY name) FROM pg_settings WHERE %s), '[]'),
+ 'extensions', coalesce((SELECT json_agg(json_build_object('name', e.extname, 'version', e.extversion, 'schema', n.nspname,
+     'latest', coalesce(a.default_version, '')) ORDER BY e.extname)
+   FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace LEFT JOIN pg_available_extensions a ON a.name = e.extname), '[]')
+)::text`, filter)
+	js, err := c.value(ctx, sql)
+	if err != nil {
+		return nil, err
+	}
+	var s engine.Server
+	return &s, json.Unmarshal([]byte(js), &s)
+}
+
 func quoteLit(s string) string   { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
