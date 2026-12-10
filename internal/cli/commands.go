@@ -290,7 +290,7 @@ func (s *session) find(ctx context.Context, it item, w io.Writer) error {
 		fmt.Fprintf(w, "columns (%d):\n  %s\n", len(cols), strings.Join(first(cols, 60), "\n  "))
 	}
 	if len(used) > 0 {
-		fmt.Fprintf(w, "used in the source of (%d):\n  %s\n", len(used), strings.Join(first(used, 30), "\n  "))
+		fmt.Fprintf(w, "functions, views, triggers and policies named like it or using it (%d):\n  %s\n", len(used), strings.Join(first(used, 30), "\n  "))
 	}
 	if len(tables) > 40 || len(cols) > 60 || len(used) > 30 {
 		fmt.Fprintln(w, "(cut: a narrower pattern, like ^name$ or schema\\.name)")
@@ -324,6 +324,9 @@ func (s *session) mentions(ctx context.Context, t *config.Target, pattern string
 			if re.MatchString(l) {
 				hits = append(hits, fmt.Sprintf("%d: %s", n+1, render.Cut(strings.TrimSpace(l), 120)))
 			}
+		}
+		if len(hits) == 0 {
+			hits = []string{"(named like it)"}
 		}
 		more := ""
 		if len(hits) > 2 {

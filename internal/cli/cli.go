@@ -23,7 +23,7 @@ import (
 )
 
 // Version is printed by `dbmap version`.
-const Version = "0.3.0"
+const Version = "0.3.1"
 
 // Exit codes: an item failed, the call was wrong, a route is down (the person must act).
 const (

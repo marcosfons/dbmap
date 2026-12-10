@@ -15,8 +15,8 @@ Run from any folder: the project is found from where you are (dbmap where shows 
   dbmap t sales.invoice           a table whole: columns, keys, triggers, RLS, what uses it;  t sales: a schema
   dbmap around sales.invoice      what a write sets off and what uses it, whole: triggers with their source,
                                   policies, grants, cascades, views/functions/jobs that write or read it
-  dbmap find customer             tables and columns named like it (regex), and the functions, views,
-                                  triggers and RLS policies whose source uses it, with line numbers
+  dbmap find customer             tables, columns, functions and views named like it (regex), and the
+                                  functions, views, triggers and RLS policies whose source uses it
   dbmap fn sales.close_invoice sales.open_invoice -g update   functions, views, triggers; -g matching lines
   dbmap plan -a -s "SELECT ..."   where the time goes (-a runs it, -s summary, --full raw)
   dbmap health [area]             first-glance checks: findings, the number, the next command

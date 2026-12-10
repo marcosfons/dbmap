@@ -5,6 +5,11 @@ All notable changes to dbmap. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-10
+
+### Fixed
+- `find` lists functions and views by their name too, not only those whose source uses it.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

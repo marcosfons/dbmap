@@ -277,7 +277,8 @@ SELECT pg_get_triggerdef(t.oid, true) || E';\n\n' || pg_get_functiondef(t.tgfoid
 }
 
 // Mentions searches the source of user functions, procedures and views (not those of extensions),
-// trigger definitions and row-level policies, with the pattern as a case-insensitive regex.
+// trigger definitions and row-level policies, with the pattern as a case-insensitive regex; a
+// function or view whose name matches is listed too.
 func (c *conn) Mentions(ctx context.Context, pattern string) ([]engine.Mention, error) {
 	pat := quoteLit(pattern)
 	sql := fmt.Sprintf(`SELECT coalesce(json_agg(m ORDER BY m.name), '[]')::text FROM (
@@ -286,13 +287,13 @@ SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_argument
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
  WHERE p.prokind IN ('f', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-   AND p.prosrc ~* %[1]s
+   AND (p.prosrc ~* %[1]s OR p.proname ~* %[1]s)
 UNION ALL
 SELECT n.nspname || '.' || c.relname, CASE c.relkind WHEN 'm' THEN 'materialized view' ELSE 'view' END, pg_get_viewdef(c.oid, true)
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE c.relkind IN ('v', 'm') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
-   AND pg_get_viewdef(c.oid, true) ~* %[1]s
+   AND (pg_get_viewdef(c.oid, true) ~* %[1]s OR c.relname ~* %[1]s)
 UNION ALL
 SELECT n.nspname || '.' || c.relname || ' ' || t.tgname, 'trigger', pg_get_triggerdef(t.oid, true)
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
