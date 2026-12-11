@@ -5,6 +5,12 @@ All notable changes to dbmap. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-11
+
+### Fixed
+- `dbmap prod <<'Q'` runs the script on stdin, every line on that env unless it names its own;
+  envs before a script were taken as the whole call and it answered "nothing to run".
+
 ## [0.3.1] - 2026-12-10
 
 ### Fixed

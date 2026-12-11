@@ -111,6 +111,26 @@ func TestScript(t *testing.T) {
 	}
 }
 
+// TestScriptAfterEnv checks that envs given on the command line hold for a script on stdin, and
+// that a line naming its own env still wins.
+func TestScriptAfterEnv(t *testing.T) {
+	project(t)
+	for _, args := range [][]string{{"rw"}, {"@app", "rw"}, {"-n", "5", "app.rw"}} {
+		var out bytes.Buffer
+		script := "SELECT count(*) AS n FROM member;\nc organization\nlocal SELECT display_name FROM organization WHERE id = 1;\n"
+		code := Main(args, strings.NewReader(script), &out, &out)
+		s := out.String()
+		for _, want := range []string{"== app.rw: SELECT count(*)", "== app.rw: c organization", "== app.local: SELECT display_name", "Ana Co"} {
+			if code != 0 || !strings.Contains(s, want) {
+				t.Fatalf("%v: exit %d, missing %q:\n%s", args, code, want, s)
+			}
+		}
+	}
+	if out, code := call("rw"); code != 2 || !strings.Contains(out, "nothing to run") {
+		t.Fatalf("an env alone with no script: %d %s", code, out)
+	}
+}
+
 // TestScriptCommandLines checks a script line written like a command line: a quoted statement
 // after plan or wait, and flags after the command's words.
 func TestScriptCommandLines(t *testing.T) {

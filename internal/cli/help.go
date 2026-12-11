@@ -33,6 +33,7 @@ Run from any folder: the project is found from where you are (dbmap where shows 
 Many things in one call (one connection, run side by side, printed in order under "== item"):
   dbmap c sales.invoice crm.customer "SELECT ...; SELECT ..." prod mig
   dbmap <<'Q'        one command per line, SQL until ";", no shell quoting
+                     (dbmap prod <<'Q': every line on prod unless it names its env)
   c sales.invoice
   SELECT status, count(*) FROM sales.invoice GROUP BY 1;
   prod SELECT max(version) FROM public.schema_migrations;
@@ -134,7 +135,8 @@ whole, never pipe it through head/tail/grep, and 2>&1 is not needed.
   table or column with a single fix is corrected and rerun ("-- ran with a → b"); otherwise the
   error lists the real names and the columns of every table the query names.
 - Batch: one call per question. ` + "`dbmap c a.x b.y \"SELECT ...; SELECT ...\" prod mig`" + ` or a script:
-  ` + "`dbmap <<'Q'`" + ` with one command per line and SQL until ";".
+  ` + "`dbmap <<'Q'`" + ` with one command per line and SQL until ";"; envs before
+  ` + "`<<'Q'`" + ` hold for every line.
 - Envs: a word before the item (` + "`dbmap prod \"SELECT ...\"`" + `); another database: ` + "`@name`" + `; another
   database on the same server: ` + "`-d NAME`" + ` (a SQL Server instance holds many).
   ` + "`dbmap where`" + ` shows databases, envs, routes, logins, presets (` + "`--as NAME=V`" + `: login, role and

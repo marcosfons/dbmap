@@ -45,6 +45,7 @@ it works (what is missing follows), **[improve]** works but is bad in a way that
   on `;`, a script on stdin), four at a time, printed in order under `== item`. One failing
   item never stops the others; the exit code says if any failed. A script line may be written
   like a command line: flags anywhere on it, the statement of `plan`, `wait` or `delta` quoted.
+  Envs on the command line before a script (`dbmap prod <<'Q'`) hold for its lines.
 - **A2 v1 [improve]** Output sized for a model: rows, cell width and characters per table are
   capped, and every cut says how to get more. Improve: timestamps print as JSON ISO
   (`2026-10-28T07:07:28.423891+00:00`), wider than needed; a zero-row result prints

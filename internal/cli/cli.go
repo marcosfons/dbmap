@@ -23,7 +23,7 @@ import (
 )
 
 // Version is printed by `dbmap version`.
-const Version = "0.3.1"
+const Version = "0.3.2"
 
 // Exit codes: an item failed, the call was wrong, a route is down (the person must act).
 const (
@@ -313,6 +313,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		items, err = s.itemsFromScript(script, o)
 	} else {
 		items, err = s.itemsFromWords(words, o, "", "", o.user)
+		if err == nil && len(items) == 0 {
+			// Only envs on the command line (dbmap prod <<'Q'): they hold for the script on stdin.
+			if in := readStdin(stdin); strings.TrimSpace(in) != "" {
+				items, err = s.itemsFromScript(strings.Join(words, " ")+"\n"+in, o)
+			}
+		}
 	}
 	if err != nil {
 		return 0, err
